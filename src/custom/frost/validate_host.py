@@ -2,6 +2,7 @@
 """Host validation for the Frost implementation."""
 import ctypes as C
 import json
+import math
 import subprocess
 from pathlib import Path
 
@@ -31,7 +32,8 @@ subprocess.run([sys.executable, str(HERE / "build.py"), "--art-only"], check=Tru
     "unsigned int _Fx_DLY_Frost_Info[16] = {[3]=128u,[4]=64u};\n"
     "unsigned frost_state_bytes(void) { return sizeof(FrostState); }\n"
     "unsigned frost_is_frozen(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((FrostState *)d[0])->frozen; }\n"
-    "unsigned frost_capture_len(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((FrostState *)d[0])->capture_len; }\n"
+    "unsigned frost_capture_len(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; FrostState *s=(FrostState *)d[0]; return s->held_ring == NO_RING ? 0u : s->capture[s->held_ring].length; }\n"
+    "unsigned frost_held_ring(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((FrostState *)d[0])->held_ring; }\n"
     "float frost_ring_env(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((FrostState *)d[0])->ring_env; }\n"
     "void frost_render(uintptr_t *ctx, const float *input, float *output, unsigned n) {\n"
     "  float block[16]; unsigned j,i; ctx[5]=(uintptr_t)block;\n"
@@ -56,6 +58,8 @@ lib.frost_is_frozen.argtypes = [C.POINTER(C.c_size_t)]
 lib.frost_is_frozen.restype = C.c_uint
 lib.frost_capture_len.argtypes = [C.POINTER(C.c_size_t)]
 lib.frost_capture_len.restype = C.c_uint
+lib.frost_held_ring.argtypes = [C.POINTER(C.c_size_t)]
+lib.frost_held_ring.restype = C.c_uint
 lib.frost_ring_env.argtypes = [C.POINTER(C.c_size_t)]
 lib.frost_ring_env.restype = C.c_float
 lib.frost_render.argtypes = [C.POINTER(C.c_size_t), C.POINTER(C.c_float), C.POINTER(C.c_float), C.c_uint]
@@ -86,94 +90,181 @@ class Instance:
         y = (C.c_float * len(samples))()
         lib.frost_render(self.ctx, x, y, len(samples) // 2)
         assert self.dst.value == self.src.value
+        assert C.string_at(self.base - 16, 16) == b"\xa5" * 16
+        assert C.string_at(self.base + self.size, 16) == b"\xa5" * 16
         assert all(abs(v) < 8.0 for v in y)
         return list(y)
 
 
 checks = []
 frames = 8192
-def stereo(value, left=None, right=None):
+def stereo(value, left=None, right=None, count=frames):
     left = value if left is None else left
     right = value if right is None else right
     data = []
-    for _ in range(frames):
+    for _ in range(count):
         data.extend((left, right))
     return data
 
-bypass = Instance()
-bypass.params[0] = 0
-bypass_out = bypass.run(stereo(0.25, 0.25, -0.25))
-assert max(abs(a-b) for a,b in zip(bypass_out, stereo(0.25, 0.25, -0.25))) < 1e-6
-checks.append("bypass preserves both input channels exactly")
+def rms(samples):
+    return math.sqrt(sum(x * x for x in samples) / len(samples))
+
+idle = Instance()
+idle.params[0] = 0
+idle_out = idle.run(stereo(0.25, 0.25, -0.25))
+assert max(abs(a-b) for a,b in zip(idle_out, stereo(0.25, 0.25, -0.25))) < 1e-6
+assert not lib.frost_is_frozen(idle.ctx)
+checks.append("idle preserves stereo even when the on/off state is off")
 
 latch = Instance()
 latch.params[5] = 0.0
-latch.params[6] = 1.0
+latch.params[6] = 0.5
 latch.params[7] = 0.0
-latch.params[11] = 0.0
-latch.run(stereo(0.25))
-latch.params[11] = 1.0
-latched = latch.run(stereo(0.25))
+latch.params[8] = 0.0
+latch.params[13] = 0.25
+history = [0.35 * math.sin(2 * math.pi * 220 * i / 44100) for i in range(16384)]
+latch.run([v for sample in history for v in (sample, sample)])
+latch.params[11] = 0.01
+latched = latch.run(stereo(0.0, count=49152))[::2]
 assert lib.frost_is_frozen(latch.ctx) == 1
-latched_mean = abs(sum(latched[2*i] for i in range(frames-1024, frames)) / 1024)
-assert latched_mean > 0.10
-checks.append("Latch captures and holds a mono frozen layer")
+assert rms(latched[20000:24000]) > 0.15
+assert rms(latched[44000:48000]) > 0.15
+assert max(latched[44000:48000]) - min(latched[44000:48000]) > 0.4
+length = lib.frost_capture_len(latch.ctx)
+assert max(abs(latched[i] - latched[i + length]) for i in range(30000, 33000)) < 1e-5
+checks.append("Frz=1 captures an unchanged audible waveform for over one second")
 
 latch.params[11] = 0.0
-latch.run(stereo(0.10))
+latch.run(stereo(0.10, count=8))
 assert lib.frost_is_frozen(latch.ctx) == 1
-checks.append("Latch remains frozen after the capture switch is released")
+checks.append("Latch holds after Frz returns to 0")
 
 for knob, expected in ((0.0, 1024), (1.0, 16384)):
     boundary = Instance()
     boundary.params[13] = knob
-    boundary.params[11] = 1.0
-    boundary.run(stereo(0.25))
+    boundary.run(stereo(0.25, count=16384))
+    boundary.params[11] = 0.01
+    boundary.run(stereo(0.25, count=8))
     assert lib.frost_capture_len(boundary.ctx) == expected
 checks.append("Capture length reaches both knob endpoints")
 
 moment = Instance()
 moment.params[5] = 0.0
-moment.params[6] = 1.0
-moment.params[7] = 0.25
-moment.params[11] = 0.0
+moment.params[6] = 0.5
+moment.params[7] = 0.01
 moment.run(stereo(0.25))
-moment.params[11] = 1.0
-held = moment.run(stereo(0.25))
+moment.params[11] = 0.01
+moment.run(stereo(0.25))
 assert lib.frost_is_frozen(moment.ctx) == 1
 moment.params[11] = 0.0
-released = moment.run(stereo(0.10))
+moment.run(stereo(0.10))
 assert lib.frost_is_frozen(moment.ctx) == 0
-assert abs(released[-2]) < 0.3
-checks.append("Moment sustains while held and releases when the control is released")
+checks.append("Mode=1 releases when Frz returns to 0")
 
 auto = Instance()
 auto.params[5] = 0.0
-auto.params[6] = 1.0
-auto.params[7] = 1.0
+auto.params[6] = 0.5
+auto.params[7] = 0.02
+auto.run(stereo(0.25))
 auto.params[12] = 0.50
-auto.params[11] = 0.0
 auto.run(stereo(0.50))
 assert lib.frost_is_frozen(auto.ctx) == 1
-auto.params[11] = 1.0
-held_auto = auto.run(stereo(0.10))
+auto.params[11] = 0.01
+held_ring = lib.frost_held_ring(auto.ctx)
+auto.run(stereo(0.0))
+auto.run(stereo(0.5))
 assert lib.frost_is_frozen(auto.ctx) == 1
-checks.append("Auto captures across threshold and Frz suspension holds the capture")
+assert lib.frost_held_ring(auto.ctx) == held_ring
+auto.params[11] = 0.0
+auto.run(stereo(0.0))
+auto.run(stereo(0.5))
+assert lib.frost_held_ring(auto.ctx) != held_ring
+checks.append("Mode=2 captures at threshold and Frz=1 suspends automatic recapture")
+
+auto_stomp = Instance()
+auto_stomp.run(stereo(0.5))
+auto_stomp.params[7] = 0.02
+auto_stomp.params[12] = 0.5
+auto_stomp.params[0] = 0.0
+auto_stomp.run(stereo(0.5, count=8))
+assert lib.frost_capture_len(auto_stomp.ctx) == 8192
+checks.append("An Auto-mode stomp does not immediately recapture a one-sample buffer")
+
+def auto_envelope(ad):
+    effect = Instance()
+    effect.params[5] = 0.0
+    effect.params[6] = 0.5
+    effect.params[7] = 0.02
+    effect.params[8] = 1.0
+    effect.params[10] = ad
+    effect.run(stereo(0.5))
+    effect.params[12] = 0.5
+    return effect.run(stereo(0.5, count=4096))
+
+decay = auto_envelope(0.0)
+attack = auto_envelope(0.01)
+assert decay[0] > decay[-2] > 0
+assert 0 < attack[0] < attack[-2]
+checks.append("A/D=0 decays and A/D=1 attacks using the pedal's hundredths scale")
+
+stomp = Instance()
+stomp.params[5] = 0.0
+stomp.params[6] = 0.5
+stomp.params[8] = 0.0
+stomp.run(stereo(0.25))
+stomp.params[0] = 0.0
+stomp.run(stereo(0.25))
+assert lib.frost_is_frozen(stomp.ctx) == 1
+stomp.params[0] = 1.0
+released = stomp.run(stereo(0.25))
+assert lib.frost_is_frozen(stomp.ctx) == 0
+assert abs(released[-2]) < abs(released[0]) * 0.05
+stomp.params[0] = 0.0
+stomp.run(stereo(0.25))
+assert lib.frost_is_frozen(stomp.ctx) == 1
+checks.append("Each on/off edge alternates stomp capture and release")
+
+short_history = Instance()
+short_history.params[11] = 0.01
+short_history.run(stereo(0.25, count=8))
+assert not lib.frost_is_frozen(short_history.ctx)
+short_history.params[11] = 0.0
+short_history.run(stereo(0.25, count=8))
+short_history.params[11] = 0.01
+short_history.run(stereo(0.25, count=8))
+assert lib.frost_capture_len(short_history.ctx) == 16
+checks.append("Early capture uses only initialized history and never reads an empty ring")
 
 gliss = Instance()
 gliss.params[5] = 0.0
-gliss.params[6] = 1.0
+gliss.params[6] = 0.5
 gliss.params[7] = 0.0
-gliss.params[9] = 1.0
-gliss.params[11] = 1.0
+gliss.params[9] = 0.02
+gliss.run(stereo(0.25))
+gliss.params[11] = 0.01
 gliss.run(stereo(0.25))
 gliss.params[11] = 0.0
 gliss.run(stereo(-0.25))
-gliss.params[11] = 1.0
+gliss.params[11] = 0.01
 gliss_out = gliss.run(stereo(0.25))
 assert lib.frost_is_frozen(gliss.ctx) == 1
 assert max(abs(v) for v in gliss_out[-4096:]) > 0.04
-checks.append("Gliss mode captures consecutive chord positions and morphs between them")
+assert gliss_out[-2] < 0
+checks.append("Gliss captures and morphs to fresh audio while retaining the previous capture")
+
+layer = Instance()
+layer.params[5] = 0.0
+layer.params[6] = 0.5
+layer.params[8] = 1.0
+layer.run(stereo(0.25))
+layer.params[11] = 0.01
+layer.run(stereo(0.25))
+layer.params[11] = 0.0
+layer.run(stereo(-0.25))
+layer.params[11] = 0.01
+layer_out = layer.run(stereo(-0.25))
+assert layer_out[-2] > 0
+checks.append("Maximum Latch Speed retains the previous captured layer")
 
 levels = Instance()
 levels.params[5] = 0.25
