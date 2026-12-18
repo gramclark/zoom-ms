@@ -50,6 +50,7 @@ Build and run the host routing checks with:
 ```sh
 TI_CGT_ROOT=/path/to/ti-cgt-c6000_8.3.15 python3 src/custom/ripcord/build.py
 python3 src/custom/ripcord/validate_host.py
+python3 src/custom/ripcord/validate_art.py
 ```
 
 The build produces `dist/Ripcord.ZDL` and its Effect Manager thumbnail. The
