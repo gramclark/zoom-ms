@@ -11,8 +11,6 @@ ROOT = HERE.parents[2]
 OUT = ROOT / "build" / "frost-validation"
 OUT.mkdir(parents=True, exist_ok=True)
 
-import sys
-
 manifest = json.loads((HERE / "manifest.json").read_text())
 assert manifest["display_name"] == "Frost"
 assert manifest["materialize_init"] is True
@@ -26,10 +24,10 @@ assert manifest["params"][6]["labels"] == ["Off", "On"]
 selection_art = (HERE / "selection_art.bin").read_bytes()
 assert len(selection_art) == 1024 and any(selection_art)
 
-subprocess.run([sys.executable, str(HERE / "build.py"), "--art-only"], check=True)
 (OUT / "host.c").write_text(
     '#include "' + str(HERE / "frost.c") + '"\n'
-    "unsigned int _Fx_DLY_Frost_Info[16] = {[3]=128u,[4]=64u};\n"
+    "unsigned int _Fx_DLY_Frost_Info[16] = {[3]=128u,[4]=64u,[5]=0x1234abcdu};\n"
+    "unsigned frost_picture(void) { return _Fx_DLY_Frost_Info[5]; }\n"
     "unsigned frost_state_bytes(void) { return sizeof(FrostState); }\n"
     "unsigned frost_is_frozen(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((FrostState *)d[0])->frozen; }\n"
     "unsigned frost_capture_len(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; FrostState *s=(FrostState *)d[0]; return s->held_ring == NO_RING ? 0u : s->capture[s->held_ring].length; }\n"
@@ -53,6 +51,7 @@ subprocess.run([
 ], check=True)
 
 lib = C.CDLL(str(OUT / "host.so"))
+lib.frost_picture.restype = C.c_uint
 lib.frost_state_bytes.restype = C.c_uint
 lib.frost_is_frozen.argtypes = [C.POINTER(C.c_size_t)]
 lib.frost_is_frozen.restype = C.c_uint
@@ -112,7 +111,9 @@ def rms(samples):
 idle = Instance()
 idle.params[0] = 0
 idle_out = idle.run(stereo(0.25, 0.25, -0.25))
+assert lib.frost_picture() == 0x1234abcd, "Frost must not replace the static cover"
 assert max(abs(a-b) for a,b in zip(idle_out, stereo(0.25, 0.25, -0.25))) < 1e-6
+checks.append("Static cover remains unchanged during audio processing")
 assert not lib.frost_is_frozen(idle.ctx)
 checks.append("idle preserves stereo even when the on/off state is off")
 
@@ -222,6 +223,7 @@ assert abs(released[-2]) < abs(released[0]) * 0.05
 stomp.params[0] = 0.0
 stomp.run(stereo(0.25))
 assert lib.frost_is_frozen(stomp.ctx) == 1
+assert lib.frost_picture() == 0x1234abcd, "Capture must not replace the static cover"
 checks.append("Each on/off edge alternates stomp capture and release")
 
 short_history = Instance()

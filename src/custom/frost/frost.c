@@ -1,12 +1,8 @@
 /* Frost: latch, moment, and auto capture with glide morphing. */
 #include <stdint.h>
-#include "zvis.h"
-#include "frost_art.h"
+#include "zoom_params.h"
 
-extern unsigned int _Fx_DLY_Frost_Info[];
-
-#define MAGIC 0x50494644u
-#define FXID 470u
+#define MAGIC 0x50494645u
 #define SR 44100.0f
 #define RING_LEN 16384u
 #define RING_MASK (RING_LEN - 1u)
@@ -21,13 +17,12 @@ typedef struct {
     unsigned magic, frozen, live_ring, live_pos, live_count;
     unsigned held_ring, old_ring, manual_switch, auto_armed, switch_on;
     FrostCapture capture[3];
-    float sustain_gain, filtered, ring_env, limit_gain, draw_level;
+    float sustain_gain, filtered, ring_env, limit_gain;
     float gliss_morph;
     float ring[3][RING_LEN];
-    ZvState z;
 } FrostState;
 
-ZV_INLINE(recip_approx_pos)
+ZOOM_ALWAYS_INLINE(recip_approx_pos)
 static inline float recip_approx_pos(float x)
 {
     union { float f; uint32_t u; } conv;
@@ -41,19 +36,19 @@ static inline float recip_approx_pos(float x)
     }
 }
 
-ZV_INLINE(level_from_knob)
+ZOOM_ALWAYS_INLINE(level_from_knob)
 static inline float level_from_knob(float raw)
 {
     return 2.0f * zoom_param_norm01(raw, 0.5f);
 }
 
-ZV_INLINE(time_coeff)
+ZOOM_ALWAYS_INLINE(time_coeff)
 static inline float time_coeff(float seconds)
 {
     return recip_approx_pos(1.0f + SR * seconds);
 }
 
-ZV_INLINE(start_capture)
+ZOOM_ALWAYS_INLINE(start_capture)
 static inline void start_capture(FrostState *st, unsigned length, float gliss,
                                  float speed, unsigned mode, unsigned ad_mode)
 {
@@ -81,7 +76,7 @@ static inline void start_capture(FrostState *st, unsigned length, float gliss,
     if (mode == 2u) st->auto_armed = 0u;
 }
 
-ZV_INLINE(read_capture)
+ZOOM_ALWAYS_INLINE(read_capture)
 static inline float read_capture(FrostState *st, unsigned index)
 {
     FrostCapture *c = &st->capture[index];
@@ -90,7 +85,7 @@ static inline float read_capture(FrostState *st, unsigned index)
     return sample;
 }
 
-ZV_INLINE(mode_label)
+ZOOM_ALWAYS_INLINE(mode_label)
 static inline int mode_label(unsigned value, char *out)
 {
     const char *label = value == 0u ? "Latch" :
@@ -101,7 +96,7 @@ static inline int mode_label(unsigned value, char *out)
     return (int)i;
 }
 
-ZV_INLINE(toggle_label)
+ZOOM_ALWAYS_INLINE(toggle_label)
 static inline int toggle_label(unsigned value, char *out)
 {
     const char *label = value ? "Atk" : "Dcy";
@@ -111,32 +106,12 @@ static inline int toggle_label(unsigned value, char *out)
     return (int)i;
 }
 
-ZV_INLINE(frost_label)
+ZOOM_ALWAYS_INLINE(frost_label)
 static inline int frost_label(unsigned value, char *out)
 {
     const char *label = value ? "On" : "Off";
     out[0] = label[0]; out[1] = label[1]; out[2] = 0;
     return 2;
-}
-
-ZV_INLINE(draw_frost)
-static inline void draw_frost(FrostState *st)
-{
-    int i, bars, x;
-    zv_copy(&st->z, FROST_BG);
-    bars = (int)(st->draw_level * 40.0f + 0.5f);
-    if (bars > 40) bars = 40;
-    for (i = 0; i < bars; ++i) {
-        x = 44 + i * 2;
-        zv_fill(&st->z, x, 52 - (i / 2), x, 58, 1);
-    }
-    if (st->frozen) {
-        for (i = 0; i < 4; ++i)
-            zv_fill(&st->z, 20 + i * 22, 24, 34 + i * 22, 38, 1);
-    } else {
-        zv_fill(&st->z, 20, 38, 108, 40, 1);
-    }
-    zv_submit(&st->z);
 }
 
 #pragma CODE_SECTION(Fx_DLY_Frost, ".audio")
@@ -147,13 +122,11 @@ void Fx_DLY_Frost(uintptr_t *ctx)
     uintptr_t *desc = (uintptr_t *)ctx[3];
     unsigned int *magic_src = (unsigned int *)ctx[12];
     unsigned int *magic_dst = *(unsigned int **)ctx[11];
-    unsigned int *info = _Fx_DLY_Frost_Info;
     uintptr_t base, end;
     FrostState *st;
     float dry_level, effect_level, speed, gliss, sens, attack_coeff, release_coeff;
     float gliss_coeff, peak, filtered_target, capture_fade;
     unsigned i, manual, mode, ad_mode, capture_len, switch_on;
-    int visible;
 
     *magic_dst = *magic_src;
     if (!desc) return;
@@ -178,14 +151,9 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         st->filtered = 0.0f;
         st->ring_env = 0.0f;
         st->limit_gain = 1.0f;
-        st->draw_level = 0.0f;
         st->gliss_morph = 1.0f;
-        zv_init(&st->z, FXID, info);
     }
 
-    visible = zv_visible(&st->z, ctx);
-    zv_service(&st->z, info, visible);
-    zv_hide_knob_boxes(&st->z, info);
     dry_level = level_from_knob(params[5]);
     effect_level = level_from_knob(params[6]);
     mode = (unsigned)(int)(zoom_param_norm01(params[7], 0.0f) * 100.0f + 0.5f);
@@ -298,11 +266,6 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         fx[i] *= st->limit_gain;
         fx[i + 8u] *= st->limit_gain;
     }
-
-    st->draw_level = st->frozen ? 1.0f : st->ring_env;
-    if (!visible) return;
-    if (st->z.phase != ZV_IDLE || st->z.since < ZV_GAP) return;
-    draw_frost(st);
 }
 
 int ZDL_GetLabel_2(unsigned int value, char *out)
