@@ -87,8 +87,17 @@ soften very quiet decays. The existing output limiter remains responsible for
 preventing digital overs.
 
 Users can choose a compressor model with the `Type` setting: Optical, FET,
-Vari-Mu, VCA or Neve. These affect the voicing and speed of compressor
-behavior.
+Vari-Mu, VCA, Neve, `SPVin` (Vintage-inspired), or `Soul2` (Nano-inspired).
+SPVin uses a slower detector, softer knee, and gentler compression curve.
+Soul2 has a deliberately stronger nonlinear color stage and three attack
+ranges: Fast, Medium, and Slow. `Atk` remains a continuous knob; Soul2 maps
+its lower, middle, and upper ranges to those three responses.
+
+The default selects Soul2 with `Thrs` 80, `Ratio` 90, slow attack, and +15.4
+dB of makeup gain. `Ratio` is set to 90 rather than 100 because the maximum
+detent invokes Pump It's existing Duck/hard-mute behavior. The output limiter
+continues to cap peaks. SPVin and Soul2 are digital response approximations,
+not component-level JFET/4558 or OTA circuit emulations.
 
 There are controls to adjust L and R channel volume levels (`LVol` and `RVol`,
 respectively). These are especially useful on Sum or 0Sum modes where both
