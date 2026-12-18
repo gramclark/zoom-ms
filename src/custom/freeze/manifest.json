@@ -1,0 +1,23 @@
+{
+  "effect_name": "Freeze",
+  "display_name": "Deep Freeze",
+  "comment": "Pico Deep Freeze-style mono sound retainer. Latch, Moment, and Auto capture modes; separate Dry and Effect levels; Speed/Layer behavior; Gliss portamento; attack/decay selection; transient sensitivity; and capture length. Zoom LED indication fades in and out rather than changing LED colors. Intended for MS-70CDR 2.10 at 44.1 kHz.",
+  "audio_func_name": "Fx_DLY_Freeze",
+  "gid": 1,
+  "fxid": 470,
+  "fxid_version": "0.01",
+  "flags_byte": 1,
+  "materialize_init": true,
+  "params": [
+    {"name": "Dry", "type": "knob", "max": 100, "default": 50, "comment": "Independent dry output level, 0 to 2x."},
+    {"name": "Effect", "type": "knob", "max": 100, "default": 50, "comment": "Independent frozen/retained layer level, 0 to 2x."},
+    {"name": "Mode", "type": "knob", "max": 2, "default": 0, "labels": ["Latch", "Mmnt", "Auto"], "comment": "Latch holds captures, Moment sustains only while Frz is held, and Auto captures on threshold."},
+    {"name": "Speed", "type": "knob", "max": 100, "default": 50, "comment": "Layer attenuation/stacking in Latch, fade speed in Moment, and decay/attack speed in Auto."},
+    {"name": "Gliss", "type": "knob", "max": 100, "default": 0, "comment": "Portamento/glide time between consecutive captures; fully counterclockwise disables gliss."},
+    {"name": "A/D", "type": "knob", "max": 1, "default": 0, "labels": ["Dcy", "Atk"], "comment": "Zoom mapping for the Pico Auto Speed assignment: decay or attack."},
+    {"name": "Frz", "type": "knob", "max": 1, "default": 0, "labels": ["Off", "On"], "comment": "Latch capture or Moment hold; in Auto mode held Frz suspends further captures."},
+    {"name": "Sens", "type": "knob", "max": 100, "default": 0, "comment": "Auto-capture signal threshold; zero disables automatic capture."},
+    {"name": "Len", "type": "knob", "max": 100, "default": 50, "comment": "Recent capture window, approximately 23 milliseconds to 371 milliseconds."}
+  ],
+  "audio_nop": false
+}
