@@ -1,12 +1,12 @@
 <img width="512" alt="SideCmp (6)" src="https://github.com/user-attachments/assets/7a52d8d0-b7d2-4cea-a46e-45aa030f9d93" />
 
-# Deep Freeze
+# Frost
 
-The repository includes a Pico Deep Freeze-style implementation. It continuously
+The repository includes a Frost implementation of the Pico Freeze workflow. It continuously
 captures a bounded mono snapshot and provides Latch, Moment, and Auto operating
 modes. Separate `Dry` and `Effect` levels, `Speed`, `Gliss`, attack/decay
 selection, manual freeze, sensitivity, and capture length controls map the
-Pico Deep Freeze workflow onto the Zoom nine-knob layout.
+Frost workflow onto the Zoom nine-knob layout.
 
 Current control mapping:
 
@@ -19,15 +19,15 @@ Current control mapping:
 hardware-memory and callback-cost tradeoff, not a pedal-specific emulation of
 the full Electro-Harmonix Freeze architecture.
 
-The supplied Pico Deep Freeze 128×64 cover artwork is used as the Effect Manager
+The supplied Frost 128×64 cover artwork is used as the Effect Manager
 selection image. Its single-color source is suitable for the repository's monochrome
 Zoom cover format.
 
 Build and host validation follow the same conventions as `SideCmp`:
 
 ```sh
-TI_CGT_ROOT=/path/to/ti-cgt-c6000_8.3.15 python3 src/custom/freeze/build.py
-python3 src/custom/freeze/validate_host.py
+TI_CGT_ROOT=/path/to/ti-cgt-c6000_8.3.15 python3 src/custom/frost/build.py
+python3 src/custom/frost/validate_host.py
 ```
 
 # Pump It

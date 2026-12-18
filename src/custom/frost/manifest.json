@@ -1,8 +1,8 @@
 {
-  "effect_name": "Freeze",
-  "display_name": "Deep Freeze",
-  "comment": "Pico Deep Freeze-style mono sound retainer. Latch, Moment, and Auto capture modes; separate Dry and Effect levels; Speed/Layer behavior; Gliss portamento; attack/decay selection; transient sensitivity; and capture length. Zoom LED indication fades in and out rather than changing LED colors. Intended for MS-70CDR 2.10 at 44.1 kHz.",
-  "audio_func_name": "Fx_DLY_Freeze",
+  "effect_name": "Frost",
+  "display_name": "Frost",
+  "comment": "Frost is a Pico Freeze-style mono sound retainer. Latch, Moment, and Auto capture modes; separate Dry and Effect levels; Speed/Layer behavior; Gliss portamento; attack/decay selection; transient sensitivity; and capture length. Zoom LED indication fades in and out rather than changing LED colors. Intended for MS-70CDR 2.10 at 44.1 kHz.",
+  "audio_func_name": "Fx_DLY_Frost",
   "gid": 1,
   "fxid": 470,
   "fxid_version": "0.01",

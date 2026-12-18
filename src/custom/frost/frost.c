@@ -1,9 +1,9 @@
-/* Pico Deep Freeze: latch, moment, and auto capture with glide morphing. */
+/* Frost: latch, moment, and auto capture with glide morphing. */
 #include <stdint.h>
 #include "zvis.h"
-#include "freeze_art.h"
+#include "frost_art.h"
 
-extern unsigned int _Fx_DLY_Freeze_Info[];
+extern unsigned int _Fx_DLY_Frost_Info[];
 
 #define MAGIC 0x50494643u
 #define FXID 470u
@@ -19,7 +19,7 @@ typedef struct {
     float gliss_morph, gliss_from, gliss_to;
     float ring[RING_LEN];
     ZvState z;
-} FreezeState;
+} FrostState;
 
 ZV_INLINE(recip_approx_pos)
 static inline float recip_approx_pos(float x)
@@ -75,19 +75,19 @@ static inline int toggle_label(unsigned value, char *out)
     return (int)i;
 }
 
-ZV_INLINE(freeze_label)
-static inline int freeze_label(unsigned value, char *out)
+ZV_INLINE(frost_label)
+static inline int frost_label(unsigned value, char *out)
 {
     const char *label = value ? "On" : "Off";
     out[0] = label[0]; out[1] = label[1]; out[2] = 0;
     return 2;
 }
 
-ZV_INLINE(draw_freeze)
-static inline void draw_freeze(FreezeState *st)
+ZV_INLINE(draw_frost)
+static inline void draw_frost(FrostState *st)
 {
     int i, bars, x;
-    zv_copy(&st->z, FREEZE_BG);
+    zv_copy(&st->z, FROST_BG);
     bars = (int)(st->draw_level * 40.0f + 0.5f);
     if (bars > 40) bars = 40;
     for (i = 0; i < bars; ++i) {
@@ -103,17 +103,17 @@ static inline void draw_freeze(FreezeState *st)
     zv_submit(&st->z);
 }
 
-#pragma CODE_SECTION(Fx_DLY_Freeze, ".audio")
-void Fx_DLY_Freeze(uintptr_t *ctx)
+#pragma CODE_SECTION(Fx_DLY_Frost, ".audio")
+void Fx_DLY_Frost(uintptr_t *ctx)
 {
     float *params = (float *)ctx[1];
     float *fx = (float *)ctx[5];
     uintptr_t *desc = (uintptr_t *)ctx[3];
     unsigned int *magic_src = (unsigned int *)ctx[12];
     unsigned int *magic_dst = *(unsigned int **)ctx[11];
-    unsigned int *info = _Fx_DLY_Freeze_Info;
+    unsigned int *info = _Fx_DLY_Frost_Info;
     uintptr_t base, end;
-    FreezeState *st;
+    FrostState *st;
     float dry_level, effect_level, speed, gliss, sens, attack_coeff, release_coeff;
     float gliss_coeff, input, peak, filtered_target, capture_fade;
     unsigned i, manual, mode, ad_mode, capture_len;
@@ -125,8 +125,8 @@ void Fx_DLY_Freeze(uintptr_t *ctx)
     end = desc[1];
     if (!base || end <= base) return;
     base += (8u - (base & 7u)) & 7u;
-    if (end - base < sizeof(FreezeState)) return;
-    st = (FreezeState *)base;
+    if (end - base < sizeof(FrostState)) return;
+    st = (FrostState *)base;
     if (st->magic != MAGIC) {
         st->magic = MAGIC;
         st->frozen = 0u;
@@ -289,7 +289,7 @@ void Fx_DLY_Freeze(uintptr_t *ctx)
     st->draw_level = st->frozen ? 1.0f : st->ring_env;
     if (!visible) return;
     if (st->z.phase != ZV_IDLE || st->z.since < ZV_GAP) return;
-    draw_freeze(st);
+    draw_frost(st);
 }
 
 int ZDL_GetLabel_2(unsigned int value, char *out)
@@ -304,5 +304,5 @@ int ZDL_GetLabel_5(unsigned int value, char *out)
 
 int ZDL_GetLabel_6(unsigned int value, char *out)
 {
-    return freeze_label(value, out);
+    return frost_label(value, out);
 }
