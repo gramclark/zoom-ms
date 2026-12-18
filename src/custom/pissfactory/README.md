@@ -29,9 +29,13 @@ adjusting it, particularly with low `Stab`; use hearing protection as appropriat
 Other effects after it and the pedal's physical output can exceed this digital
 sample bound.
 
-The original cover art is also rendered into `dist/PissFactory.png` for Zoom
+The original cover art is also rendered into `dist/PissFact.png` for Zoom
 Effect Manager. Back up patches and effects before installing
-`dist/PissFactory.ZDL`. Effect ID 949 does not collide with the three effects
+`dist/PissFact.ZDL`. Keep the same-named PNG beside the ZDL. The eight-character
+basename avoids a reported MS-70CDR filename truncation and collision hazard;
+the internal identity and 12-byte `Piss Factory` display label are unchanged.
+Do not install both this and the earlier `PissFactory.ZDL`: they are the same
+effect identity. Effect ID 949 does not collide with the three effects
 in this repository (470, 947, 948); collisions with stock or third-party
 effects have not been ruled out. Check the target installation first.
 
@@ -52,3 +56,4 @@ load or the pedal becomes unresponsive, restart and restore the backed-up setup.
 
 Control inspiration: [ZVEX Fuzz Factory instructions](https://zvex.squarespace.com/s/FuzzFactory2020Instructions.pdf)
 and [ZVEX Fat Fuzz Factory](https://www.zvex.com/guitar-pedals/fat-fuzz-factory-guitar-effects-pedal).
+Filename reference: [upstream MS-70CDR NAM loader notes](https://themanro.github.io/ZoomMultistompZDL/docs/NAM-LOADER.html).

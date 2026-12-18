@@ -3,9 +3,16 @@
 import ctypes as C
 import json
 import math
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
+
+from PIL import Image
+from build import cover
+from decode_picture import decode_picture
+from lcd_geometry import PIXEL_ASPECT
+from zdl import Zdl
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -14,6 +21,30 @@ assert [p["name"] for p in manifest["params"]] == [
     "Gate", "Comp", "Drive", "Stab", "Voice", "Level"
 ]
 assert manifest["params"][4]["labels"] == ["Norm", "Fat"]
+zdl = ROOT / "dist" / (manifest["output_name"] + ".ZDL")
+assert zdl.stem == "PissFact" and len(zdl.stem) <= 8
+assert not (zdl.parent / "PissFactory.ZDL").exists()
+assert sum(p.stem[:8].upper() == zdl.stem.upper()
+           for p in zdl.parent.glob("*.ZDL")) == 1
+package = zdl.read_bytes()
+parsed = Zdl.load(zdl)
+assert len(parsed.elf) == struct.unpack_from("<I", package, 16)[0]
+assert 76 + len(parsed.elf) == len(package)
+assert struct.unpack_from("<H", package, 64)[0] == manifest["fxid"]
+assert b"Piss Factory" in parsed.elf
+assert b"Dll_PissFactory\0" in parsed.elf
+assert b"ZDL_DYN_PissFactory.out\0" in parsed.elf
+pixels, _ = decode_picture(str(zdl))
+assert pixels == cover().pixels
+image = Image.new("RGBA", (128, 64))
+image.putdata([(0, 0, 0, 255) if bit else (255, 255, 255, 0)
+               for row in pixels for bit in row])
+height = min(96, round(64 * PIXEL_ASPECT))
+image = image.resize((128, height), Image.Resampling.NEAREST)
+expected = Image.new("RGBA", (128, 96), (255, 255, 255, 0))
+expected.paste(image, (0, (96 - height) // 2))
+actual = Image.open(zdl.with_suffix(".png")).convert("RGBA")
+assert actual.size == expected.size and actual.tobytes() == expected.tobytes()
 
 with tempfile.TemporaryDirectory() as temporary:
     directory = Path(temporary)

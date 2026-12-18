@@ -95,7 +95,11 @@ def build(here: Path, cover_rle: bytes) -> Path:
     stray = [n for n, i in funcs.items() if i != audio_idx and not n.startswith('ZDL_GetLabel_')
              and not (n.startswith('$C$') and i in label_secs)]
     assert not stray, f"functions outside .audio (a cross-section call froze the pedal): {stray}"
-    out = (Path(emu) if emu else ROOT / "dist") / f"{name}.ZDL"
+    output_name = m.get("output_name", name)
+    if "output_name" in m and (not output_name.isascii() or not output_name.isalnum()
+                               or len(output_name) > 8):
+        raise ValueError("output_name must be 1-8 ASCII letters or digits")
+    out = (Path(emu) if emu else ROOT / "dist") / f"{output_name}.ZDL"
     link(LinkerConfig(effect_name=name, display_name=m.get("display_name"),
                       audio_func_name=audio, gid=m["gid"], fxid=m["fxid"],
                       params=params_from_manifest(m["params"]), obj_path=obj, output_path=out, screen_image=cover_rle,
