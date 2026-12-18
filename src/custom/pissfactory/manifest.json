@@ -1,0 +1,20 @@
+{
+  "effect_name": "PissFactory",
+  "display_name": "Piss Factory",
+  "comment": "Original digital gated fuzz with normal and fat voicings, controllable instability, and bounded output. Not a circuit emulation.",
+  "audio_func_name": "Fx_DLY_PissFactory",
+  "gid": 1,
+  "fxid": 949,
+  "fxid_version": "0.01",
+  "flags_byte": 1,
+  "materialize_init": true,
+  "params": [
+    {"name": "Gate", "type": "knob", "max": 100, "default": 20, "comment": "Input gate threshold; high settings produce abrupt velcro decay."},
+    {"name": "Comp", "type": "knob", "max": 100, "default": 50, "comment": "Saturation and compression character."},
+    {"name": "Drive", "type": "knob", "max": 100, "default": 65, "comment": "Fuzz gain."},
+    {"name": "Stab", "type": "knob", "max": 100, "default": 100, "comment": "Lower settings introduce pitched instability and self-oscillation."},
+    {"name": "Voice", "type": "knob", "max": 1, "default": 0, "labels": ["Norm", "Fat"], "comment": "Normal or extended-low-frequency fat voicing."},
+    {"name": "Level", "type": "knob", "max": 100, "default": 30, "comment": "Output level before the fixed digital limiter."}
+  ],
+  "audio_nop": false
+}

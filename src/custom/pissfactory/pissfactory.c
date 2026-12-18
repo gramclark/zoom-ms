@@ -1,0 +1,143 @@
+/* Original gated fuzz approximation; 44.1 kHz, stereo processing. */
+#include <stdint.h>
+#include "zoom_params.h"
+
+#define MAGIC 0x50465331u
+#define CEILING 0.94f
+
+typedef struct {
+    float input_lp, env, gate, dc_in, dc_out;
+} Channel;
+
+typedef struct {
+    unsigned magic;
+    Channel ch[2];
+    float phase, limit_gain;
+} PissState;
+
+ZOOM_ALWAYS_INLINE(limit_sample)
+static inline float limit_sample(float x, float bound)
+{
+    if (!(x >= -bound)) return x < 0.0f ? -bound : 0.0f;
+    return x > bound ? bound : x;
+}
+
+ZOOM_ALWAYS_INLINE(soft_clip)
+static inline float soft_clip(float x)
+{
+    x = limit_sample(x, 1.0f);
+    return x * (1.5f - 0.5f * x * x);
+}
+
+ZOOM_ALWAYS_INLINE(recip_pos)
+static inline float recip_pos(float x)
+{
+    union { float f; uint32_t u; } bits;
+    float y;
+    bits.f = x;
+    bits.u = 0x7EF311C3u - bits.u;
+    y = bits.f;
+    y *= 2.0f - x * y;
+    y *= 2.0f - x * y;
+    return y * (2.0f - x * y);
+}
+
+ZOOM_ALWAYS_INLINE(fuzz_channel)
+static inline float fuzz_channel(Channel *s, float input, float threshold,
+                                 float gain, float comp, float osc, float bass)
+{
+    float mag, target, shaped, out;
+    input = limit_sample(input, 4.0f);
+    s->input_lp += 0.008f * (input - s->input_lp);
+    mag = input < 0.0f ? -input : input;
+    s->env += (mag > s->env ? 0.20f : 0.0015f) * (mag - s->env);
+    target = s->env > threshold ? 1.0f : 0.0f;
+    s->gate += (target > s->gate ? 0.20f : 0.035f) * (target - s->gate);
+    shaped = soft_clip((input + bass * s->input_lp + osc + 0.035f * comp) * gain);
+    shaped = soft_clip(shaped * (1.0f + 2.0f * comp)) * s->gate;
+    out = shaped - s->dc_in + 0.995f * s->dc_out;
+    s->dc_in = shaped;
+    s->dc_out = out;
+    return out;
+}
+
+#pragma CODE_SECTION(Fx_DLY_PissFactory, ".audio")
+void Fx_DLY_PissFactory(uintptr_t *ctx)
+{
+    float *params = (float *)ctx[1], *fx = (float *)ctx[5];
+    uintptr_t *desc = (uintptr_t *)ctx[3];
+    unsigned *magic_src = (unsigned *)ctx[12];
+    unsigned *magic_dst = *(unsigned **)ctx[11];
+    uintptr_t base, end;
+    PissState *s;
+    float gate, comp, drive, stab, level, threshold, gain, bass, depth, step;
+    unsigned fat, i, channel;
+    *magic_dst = *magic_src;
+    if (params[0] < 0.5f) return;
+    if (!desc) return;
+    base = desc[0]; end = desc[1];
+    if (!base || end <= base) return;
+    base += (8u - (base & 7u)) & 7u;
+    if (base > end || end - base < sizeof(PissState)) return;
+    s = (PissState *)base;
+    if (s->magic != MAGIC) {
+        s->magic = MAGIC;
+        for (channel = 0; channel < 2; ++channel) {
+            s->ch[channel].input_lp = 0.0f;
+            s->ch[channel].env = 0.0f;
+            s->ch[channel].gate = 0.0f;
+            s->ch[channel].dc_in = 0.0f;
+            s->ch[channel].dc_out = 0.0f;
+        }
+        s->phase = 0.0f;
+        s->limit_gain = 1.0f;
+    }
+
+    gate = zoom_param_norm01(params[5], 0.2f);
+    comp = zoom_param_norm01(params[6], 0.5f);
+    drive = zoom_param_norm01(params[7], 0.65f);
+    stab = zoom_param_norm01(params[8], 1.0f);
+    fat = zoom_param_norm01(params[9], 0.0f) >= 0.005f;
+    level = 2.0f * zoom_param_norm01(params[10], 0.3f);
+    threshold = gate < 0.01f ? 0.0f : 0.001f + 0.20f * gate * gate;
+    gain = 2.0f + 38.0f * drive * drive;
+    bass = fat ? 0.65f : -0.80f;
+    depth = stab < 0.55f ? (0.55f - stab) * 0.16f : 0.0f;
+    step = (fat ? 0.0012f : 0.0040f) + stab * (fat ? 0.005f : 0.022f);
+
+    for (i = 0; i < 8u; ++i) {
+        float tri, osc, left, right, peak, required;
+        s->phase += step;
+        if (s->phase >= 1.0f) s->phase -= 1.0f;
+        tri = s->phase < 0.5f ? 4.0f * s->phase - 1.0f :
+                               3.0f - 4.0f * s->phase;
+        osc = tri * depth;
+        /* With Gate at zero, low Stab is allowed to self-oscillate in silence. */
+        if (threshold == 0.0f && depth > 0.0f) {
+            s->ch[0].gate = 1.0f;
+            s->ch[1].gate = 1.0f;
+        }
+        left = fuzz_channel(&s->ch[0], fx[i], threshold, gain, comp, osc, bass) * level;
+        right = fuzz_channel(&s->ch[1], fx[i + 8u], threshold, gain, comp, osc, bass) * level;
+        peak = left < 0.0f ? -left : left;
+        required = right < 0.0f ? -right : right;
+        if (required > peak) peak = required;
+        if (peak > CEILING) {
+            required = CEILING * recip_pos(peak);
+            if (required < s->limit_gain) s->limit_gain = required;
+        } else {
+            s->limit_gain += 0.002f * (1.0f - s->limit_gain);
+        }
+        fx[i] = limit_sample(left * s->limit_gain, CEILING);
+        fx[i + 8u] = limit_sample(right * s->limit_gain, CEILING);
+    }
+}
+
+int ZDL_GetLabel_4(unsigned value, char *out)
+{
+    const char *label = value ? "Fat" : "Norm";
+    unsigned i;
+    for (i = 0; label[i]; ++i) out[i] = label[i];
+    out[i] = 0;
+    return (int)i;
+}
