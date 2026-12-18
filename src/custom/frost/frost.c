@@ -154,14 +154,14 @@ void Fx_DLY_Frost(uintptr_t *ctx)
 
     dry_level = level_from_knob(params[5]);
     effect_level = level_from_knob(params[6]);
-    mode = (unsigned)(clamp01(zoom_param_norm01(params[7], 0.0f)) * 2.0f + 0.5f);
+    mode = (unsigned)(int)(clamp01(zoom_param_norm01(params[7], 0.0f)) * 2.0f + 0.5f);
     if (mode > 2u) mode = 2u;
     speed = zoom_param_norm01(params[8], 0.50f);
     gliss = zoom_param_norm01(params[9], 0.0f);
     ad_mode = zoom_param_norm01(params[10], 0.0f) >= 0.5f ? 1u : 0u;
     manual = zoom_param_norm01(params[11], 0.0f) >= 0.5f ? 1u : 0u;
     sens = zoom_param_norm01(params[12], 0.0f);
-    capture_len = 1024u + (unsigned)(zoom_param_norm01(params[13], 0.50f) *
+    capture_len = 1024u + (unsigned)(int)(zoom_param_norm01(params[13], 0.50f) *
                                       (float)(RING_LEN - 1024u));
     if (capture_len > RING_LEN) capture_len = RING_LEN;
 
@@ -182,7 +182,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
             }
             st->gliss_to = (float)((st->ring_pos - capture_len) & RING_MASK);
             st->capture_len = capture_len;
-            st->capture_pos = (unsigned)st->gliss_to;
+            st->capture_pos = (unsigned)(int)st->gliss_to;
             if (was_frozen && mode == 0u && gliss <= 0.001f) {
                 st->gliss_morph = speed;
             } else {
@@ -213,7 +213,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
                 st->gliss_from = st->gliss_to;
                 st->gliss_to = (float)((st->ring_pos - capture_len) & RING_MASK);
                 st->capture_len = capture_len;
-                st->capture_pos = (unsigned)st->gliss_to;
+                st->capture_pos = (unsigned)(int)st->gliss_to;
                 st->gliss_morph = gliss <= 0.001f ? 1.0f : 0.0f;
                 st->frozen = 1u;
                 st->sustain_gain = 0.0f;
@@ -225,18 +225,18 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         if (st->frozen) {
             unsigned pos;
             if (gliss <= 0.001f && st->gliss_morph >= 1.0f) {
-                sample = st->ring[(unsigned)st->gliss_to & RING_MASK];
+                sample = st->ring[(unsigned)(int)st->gliss_to & RING_MASK];
             } else if (gliss <= 0.001f) {
-                pos = (unsigned)st->gliss_from & RING_MASK;
+                pos = (unsigned)(int)st->gliss_from & RING_MASK;
                 from_sample = st->ring[pos];
-                pos = (unsigned)st->gliss_to & RING_MASK;
+                pos = (unsigned)(int)st->gliss_to & RING_MASK;
                 to_sample = st->ring[pos];
                 sample = to_sample + st->gliss_morph * (from_sample - to_sample);
             } else {
                 st->gliss_morph += gliss_coeff * (1.0f - st->gliss_morph);
-                pos = (unsigned)st->gliss_from & RING_MASK;
+                pos = (unsigned)(int)st->gliss_from & RING_MASK;
                 from_sample = st->ring[pos];
-                pos = (unsigned)st->gliss_to & RING_MASK;
+                pos = (unsigned)(int)st->gliss_to & RING_MASK;
                 to_sample = st->ring[pos];
                 sample = from_sample + st->gliss_morph * (to_sample - from_sample);
             }
