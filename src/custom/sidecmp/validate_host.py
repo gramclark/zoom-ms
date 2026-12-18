@@ -22,6 +22,7 @@ assert [param["name"] for param in manifest["params"]] == [
     "Thrs", "Ratio", "Atk", "Rel", "Type", "Mode", "LVol", "RVol", "MkUp"
 ]
 assert all(len(param["name"]) <= 5 for param in manifest["params"])
+assert manifest["params"][2]["max"] == 100
 assert manifest["params"][5]["max"] == 4
 assert manifest["params"][0]["default"] == 80
 assert manifest["params"][1]["default"] == 90
@@ -391,8 +392,13 @@ assert all(abs(actual - expected) < 1e-7 for actual, expected in zip(
     (lib.sidecmp_nano_attack_seconds(value) for value in (0.2, 0.5, 0.8)),
     (0.0004, 0.006, 0.03)
 ))
+assert all(abs(actual - expected) < 1e-7 for actual, expected in zip(
+    (lib.sidecmp_nano_attack_seconds(value) for value in
+     (0.0, 0.3333333, 0.33333334, 0.6666666, 0.66666669, 1.0)),
+    (0.0004, 0.0004, 0.006, 0.006, 0.03, 0.03)
+))
 checks.append("both pedal selectors have one labeled detent per choice")
-checks.append("Nano attack control maps to distinct fast, medium, and slow times")
+checks.append("Soul2 Atk ranges select Fast, Med, and Slow; other voices retain the continuous knob")
 
 assert lib.sidecmp_color_stage(0.5, 6, 1.0) > (
     lib.sidecmp_color_stage(0.5, 3, 1.0) + 0.03
