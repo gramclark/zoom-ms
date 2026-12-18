@@ -1,0 +1,17 @@
+{
+  "effect_name": "Ripcord",
+  "display_name": "Ripcord",
+  "comment": "PRE-only mono direct tap for MIDISTOMP v2.0.5. Adds Fx L to the output accumulator without changing Fx or Dry. Two independent 0-100% output levels and optional R polarity inversion.",
+  "audio_func_name": "Fx_DLY_Ripcord",
+  "gid": 1,
+  "fxid": 948,
+  "fxid_version": "0.01",
+  "flags_byte": 1,
+  "materialize_init": true,
+  "params": [
+    {"name": "LVol", "type": "knob", "max": 100, "default": 100, "comment": "Direct L level, 0 to 100 percent."},
+    {"name": "RVol", "type": "knob", "max": 100, "default": 100, "comment": "Direct R level, 0 to 100 percent."},
+    {"name": "Phase", "type": "knob", "max": 1, "default": 0, "labels": ["Norm", "Flip"], "comment": "Invert the direct R signal only."}
+  ],
+  "audio_nop": false
+}
