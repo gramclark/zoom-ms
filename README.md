@@ -14,10 +14,27 @@ Current control mapping:
 - **Page 2:** `Speed`, `Gliss`, `A/D`
 - **Page 3:** `Frz`, `Sens`, `Len`
 
-`Mode` selects `Latch`, `Mmnt`, or `Auto`. The ring buffer is 16,384 mono samples (371 ms at
-44.1 kHz), and `Len` selects approximately 23–371 ms of that history. This is a
-hardware-memory and callback-cost tradeoff, not a pedal-specific emulation of
-the full Electro-Harmonix Freeze architecture.
+On the Frost screen, a short footswitch press captures the recent sound; the
+next short press releases it with a fade. Frost uses the on/off toggle as its capture
+button, not as bypass: the LED and MIDI on/off messages reflect that toggle,
+not necessarily the capture state. A long hold still opens the pedal's tuner
+or tap-tempo screen and may first toggle the capture; it does not provide
+momentary freeze.
+
+`Mode` selects `Latch`, `Mmnt`, or `Auto`. In Latch and Mmnt the `Frz` knob
+captures on its transition to On: in Latch, returning it to Off leaves the
+capture held; in Mmnt, returning it to Off releases the capture. In Auto,
+set `Sens` above zero to capture at the signal threshold; setting `Frz` to On
+suspends automatic recapture. `A/D` selects decay or attack in Auto. The
+footswitch toggles capture/release in all three modes.
+
+`Len` selects approximately 23–371 ms of the last 16,384 mono samples at
+44.1 kHz; immediately after loading or a capture, only the history collected
+since then is available. The effect uses approximately 200 KB of instance
+memory for the live history and two held captures. This is a hardware-memory
+and callback-cost tradeoff, not a pedal-specific emulation of the full
+Electro-Harmonix Freeze architecture. The build has not been validated on
+pedal hardware.
 
 The supplied Frost 128×64 cover artwork is used as the Effect Manager
 selection image. Its single-color source is suitable for the repository's monochrome
