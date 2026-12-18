@@ -23,7 +23,15 @@ assert [param["name"] for param in manifest["params"]] == [
 ]
 assert all(len(param["name"]) <= 5 for param in manifest["params"])
 assert manifest["params"][5]["max"] == 4
-assert manifest["params"][4]["labels"] == ["Opt", "FET", "VMu", "VCA", "Nev"]
+assert manifest["params"][0]["default"] == 80
+assert manifest["params"][1]["default"] == 90
+assert manifest["params"][2]["default"] == 100
+assert manifest["params"][4]["max"] == 6
+assert manifest["params"][4]["default"] == 6
+assert manifest["params"][8]["default"] == 80
+assert manifest["params"][4]["labels"] == [
+    "Opt", "FET", "VMu", "VCA", "Nev", "SPVin", "Soul2"
+]
 assert manifest["params"][5]["labels"] == ["Sum", "Par", "CmpL", "0Sum", "0Par"]
 checks = ["selection art uses the full 128x64 cover area"]
 
@@ -41,6 +49,8 @@ subprocess.run([sys.executable, str(HERE / "build.py"), "--art-only"], check=Tru
     "float sidecmp_noise_gain(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((SideCmpState *)d[0])->noise_gain; }\n"
     "float sidecmp_noise_gate_target(float level) { return noise_gate_target(level); }\n"
     "int sidecmp_model_label(unsigned value, char *out) { return ZDL_GetLabel_4(value, out); }\n"
+    "float sidecmp_nano_attack_seconds(float value) { return nano_attack_seconds(value); }\n"
+    "float sidecmp_color_stage(float x, unsigned model, float reduction) { return color_stage(x, model, reduction); }\n"
     "int sidecmp_output_label(unsigned value, char *out) { return output_label(value, out); }\n"
     "int sidecmp_ratio_label(unsigned value, char *out) { return ZDL_GetLabel_1(value, out); }\n"
     "unsigned sidecmp_model_from_knob(float value) { return model_from_knob(value); }\n"
@@ -79,6 +89,10 @@ lib.sidecmp_noise_gain.argtypes = [C.POINTER(C.c_size_t)]
 lib.sidecmp_noise_gain.restype = C.c_float
 lib.sidecmp_noise_gate_target.argtypes = [C.c_float]
 lib.sidecmp_noise_gate_target.restype = C.c_float
+lib.sidecmp_nano_attack_seconds.argtypes = [C.c_float]
+lib.sidecmp_nano_attack_seconds.restype = C.c_float
+lib.sidecmp_color_stage.argtypes = [C.c_float, C.c_uint, C.c_float]
+lib.sidecmp_color_stage.restype = C.c_float
 lib.sidecmp_model_label.argtypes = [C.c_uint, C.c_char_p]
 lib.sidecmp_model_label.restype = C.c_int
 lib.sidecmp_output_label.argtypes = [C.c_uint, C.c_char_p]
@@ -238,7 +252,7 @@ assert recovered > ducked * 4.0, (ducked, recovered)
 assert lib.sidecmp_gr_meter(pump.ctx) > 0.0
 checks.append("24 dB makeup supports strong kick-triggered pumping and GR metering")
 
-for model in range(5):
+for model in range(7):
     hard_duck = Instance()
     hard_duck.params[5] = 0.0
     hard_duck.params[6] = 1.0
@@ -248,7 +262,7 @@ for model in range(5):
     hard_duck_out = hard_duck.run(stereo(program, key_loud))
     assert max(abs(hard_duck_out[2 * i])
                for i in range(frames - 1024, frames)) == 0.0, model
-checks.append("maximum Ratio reaches exact silence for all five models above twice Threshold")
+checks.append("maximum Ratio reaches exact silence for all seven models above twice Threshold")
 
 near_max = Instance()
 near_max.params[5] = 0.0
@@ -348,7 +362,7 @@ assert 0.0 < lib.sidecmp_limiter_gain(limited.ctx) < 0.1
 checks.append("linked output limiter keeps maximum makeup/levels below digital full scale")
 
 model_levels = []
-for model in range(5):
+for model in range(7):
     instance = Instance()
     instance.params[5] = 0.58
     instance.params[6] = 0.60
@@ -360,11 +374,11 @@ for model in range(5):
 assert all(0.0 < level < 0.4 for level in model_levels), model_levels
 assert max(model_levels) - min(model_levels) > 0.0001, model_levels
 labels = []
-for value in range(5):
+for value in range(7):
     label_buffer = C.create_string_buffer(8)
     length = lib.sidecmp_model_label(value, label_buffer)
     labels.append(label_buffer.value[:length].decode("ascii"))
-assert labels == ["Opt", "FET", "VMu", "VCA", "Nev"], labels
+assert labels == ["Opt", "FET", "VMu", "VCA", "Nev", "SPVin", "Soul2"], labels
 output_labels = []
 for value in range(5):
     label_buffer = C.create_string_buffer(8)
@@ -372,13 +386,23 @@ for value in range(5):
     output_labels.append(label_buffer.value[:length].decode("ascii"))
 assert output_labels == ["Sum", "Par", "CmpL", "0Sum", "0Par"], output_labels
 assert [lib.sidecmp_output_from_knob(value * 0.01) for value in range(5)] == list(range(5))
-assert [lib.sidecmp_model_from_knob(value * 0.01) for value in range(5)] == list(range(5))
+assert [lib.sidecmp_model_from_knob(value * 0.01) for value in range(7)] == list(range(7))
+assert all(abs(actual - expected) < 1e-7 for actual, expected in zip(
+    (lib.sidecmp_nano_attack_seconds(value) for value in (0.2, 0.5, 0.8)),
+    (0.0004, 0.006, 0.03)
+))
 checks.append("both pedal selectors have one labeled detent per choice")
+checks.append("Nano attack control maps to distinct fast, medium, and slow times")
+
+assert lib.sidecmp_color_stage(0.5, 6, 1.0) > (
+    lib.sidecmp_color_stage(0.5, 3, 1.0) + 0.03
+)
+checks.append("Soul2 has a stronger nonlinear color stage than the clean VCA model")
 
 assert abs(lib.sidecmp_noise_gate_target(0.0002) - 0.20) < 1e-5
 assert abs(lib.sidecmp_noise_gate_target(0.003) - 1.0) < 1e-5
 assert abs(lib.sidecmp_noise_gate_target(0.00185) - 0.60) < 0.02
-for model in range(5):
+for model in range(7):
     gate = Instance()
     gate.params[9] = model * 0.01
     gate.params[10] = 0.01
@@ -391,8 +415,21 @@ for model in range(5):
 gate_open = Instance()
 gate_open.run(stereo(program, key_silent))
 assert lib.sidecmp_noise_gain(gate_open.ctx) > 0.99
-checks.append("light gate smoothly attenuates low-level input across all five voices")
+checks.append("light gate smoothly attenuates low-level input across all seven voices")
 checks.append("gate opens for normal-level signals")
+
+soul2_preset = Instance()
+soul2_preset.params[5] = 0.80
+soul2_preset.params[6] = 0.90
+soul2_preset.params[7] = 1.00
+soul2_preset.params[9] = 0.06
+soul2_preset.params[10] = 0.02
+soul2_preset.params[13] = 0.80
+soul2_output = soul2_preset.run(stereo(program, key_loud))
+assert max(abs(value) for value in soul2_output) <= 0.95001
+assert sum(abs(soul2_output[2 * i]) for i in range(frames - 1024, frames)) / 1024 > 0.3
+assert lib.sidecmp_gr_meter(soul2_preset.ctx) > 5.0
+checks.append("Soul2 high-sustain preset is strongly compressed, boosted, and limiter-safe")
 
 assert [lib.sidecmp_gr_meter_x(x) for x in (0.0, 12.0, 24.0)] == [116, 64, 12]
 assert [lib.sidecmp_gr_meter_y(x) for x in (0.0, 12.0, 24.0)] == [43, 23, 43]

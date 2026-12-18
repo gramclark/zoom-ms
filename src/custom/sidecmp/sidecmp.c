@@ -14,6 +14,7 @@ extern unsigned int _Fx_DLY_SideCmp_Info[];
 typedef struct {
     unsigned magic, active_model;
     float optical_fast, optical_slow, fet_env, varimu_env, vca_env, neve_env;
+    float vintage_env, nano_env;
     float noise_env, noise_gain;
     float vca_gain, neve_gain, gr_meter, limit_gain;
     float draw_gr;
@@ -109,6 +110,8 @@ static inline float color_stage(float x, unsigned model, float reduction)
     if (model == 1u) amount = 0.070f * reduction;
     else if (model == 2u) amount = 0.045f * reduction;
     else if (model == 4u) amount = 0.048f * reduction;
+    else if (model == 5u) amount = 0.030f * reduction;
+    else if (model == 6u) amount = 0.180f * reduction;
     else if (model == 0u) amount = 0.008f * reduction;
     else amount = 0.002f * reduction;
     return x + amount * x * (x < 0.0f ? -x : x) - amount * 0.18f * x * x;
@@ -131,6 +134,8 @@ static inline float knee_for_model(unsigned model)
     if (model == 1u) return 0.08f;
     if (model == 2u) return 0.90f;
     if (model == 4u) return 0.50f;
+    if (model == 5u) return 0.55f;
+    if (model == 6u) return 0.28f;
     return 0.18f;
 }
 
@@ -210,7 +215,15 @@ static inline unsigned model_from_knob(float value)
 {
     unsigned model = (unsigned)(int)(zoom_param_norm01(value, 0.03f) *
                                      100.0f + 0.5f);
-    return model > 4u ? 4u : model;
+    return model > 6u ? 6u : model;
+}
+
+ZV_INLINE(nano_attack_seconds)
+static inline float nano_attack_seconds(float attack_norm)
+{
+    if (attack_norm < 0.33333334f) return 0.0004f;
+    if (attack_norm < 0.66666669f) return 0.006f;
+    return 0.030f;
 }
 
 ZV_INLINE(output_mode_from_knob)
@@ -225,12 +238,14 @@ ZV_INLINE(model_label)
 static inline int model_label(unsigned value, char *out)
 {
     const char *label;
-    unsigned i, index = value > 4u ? 4u : value;
+    unsigned i, index = value > 6u ? 6u : value;
     if (index == 0u) label = "Opt";
     else if (index == 1u) label = "FET";
     else if (index == 2u) label = "VMu";
     else if (index == 3u) label = "VCA";
-    else label = "Nev";
+    else if (index == 4u) label = "Nev";
+    else if (index == 5u) label = "SPVin";
+    else label = "Soul2";
     for (i = 0u; i < 5u && label[i]; ++i) out[i] = label[i];
     out[i] = 0;
     return (int)i;
@@ -283,9 +298,10 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
     st = (SideCmpState *)base;
     if (st->magic != MAGIC) {
         st->magic = MAGIC;
-        st->active_model = 5u;
+        st->active_model = 7u;
         st->optical_fast = st->optical_slow = 0.0f;
         st->fet_env = st->varimu_env = st->vca_env = st->neve_env = 0.0f;
+        st->vintage_env = st->nano_env = 0.0f;
         st->noise_env = 0.0f;
         st->noise_gain = 1.0f;
         st->vca_gain = st->neve_gain = 1.0f;
@@ -325,6 +341,7 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
     if (st->active_model != model) {
         st->optical_fast = st->optical_slow = 0.0f;
         st->fet_env = st->varimu_env = st->vca_env = st->neve_env = 0.0f;
+        st->vintage_env = st->nano_env = 0.0f;
         st->vca_gain = st->neve_gain = 1.0f;
         st->active_model = model;
     }
@@ -343,6 +360,12 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
     } else if (model == 4u) {
         attack = time_coeff(0.001f + attack_norm * attack_norm * 0.06f);
         release = time_coeff(0.06f + release_norm * release_norm * 1.20f);
+    } else if (model == 5u) {
+        attack = time_coeff(0.006f + attack_norm * attack_norm * 0.18f);
+        release = time_coeff(0.08f + release_norm * release_norm * 1.80f);
+    } else if (model == 6u) {
+        attack = time_coeff(nano_attack_seconds(attack_norm));
+        release = time_coeff(0.02f + release_norm * release_norm * 0.90f);
     } else {
         attack = time_coeff(0.0001f + attack_norm * attack_norm * 0.03f);
         release = time_coeff(0.01f + release_norm * release_norm * 0.99f);
@@ -391,6 +414,12 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
             float feedback_key = key_level * st->neve_gain;
             st->neve_env = follow(st->neve_env, feedback_key, attack, release);
             detector = st->neve_env;
+        } else if (model == 5u) {
+            st->vintage_env = follow(st->vintage_env, key_level, attack, release);
+            detector = st->vintage_env;
+        } else if (model == 6u) {
+            st->nano_env = follow(st->nano_env, key_level, attack, release);
+            detector = st->nano_env;
         } else {
             st->vca_env = follow(st->vca_env, key_level, attack, release);
             detector = st->vca_env;
@@ -399,6 +428,7 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
         effective_ratio = model_ratio(model, ratio, detector, threshold);
         if (model == 0u) effective_ratio = 1.0f + (effective_ratio - 1.0f) * 0.72f;
         if (model == 4u) effective_ratio = 1.0f + (effective_ratio - 1.0f) * 0.86f;
+        if (model == 5u) effective_ratio = 1.0f + (effective_ratio - 1.0f) * 0.82f;
         knee = knee_for_model(model);
         gain = compute_gain(detector, threshold, effective_ratio, knee);
         if (model == 3u) {
