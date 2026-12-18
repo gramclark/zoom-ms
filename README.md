@@ -50,6 +50,12 @@ PUMP IT. When Ratio is at maximum, the L signal will be hard ducked to zero.
 Threshold (`Thrs`), Attack (`Atk`), Release (`Rel`) and Makeup (`MkUp`) params
 behave as standard for compressors.
 
+Pump It also applies a gentle, fixed noise gate to the compressed L path for
+all voices. It attenuates very low input levels smoothly and has a slow release
+to preserve tails; it cannot remove noise while a signal is active, and may
+soften very quiet decays. The existing output limiter remains responsible for
+preventing digital overs.
+
 Users can choose a compressor model with the `Type` setting: Optical, FET,
 Vari-Mu, VCA or Neve. These affect the voicing and speed of compressor
 behavior.

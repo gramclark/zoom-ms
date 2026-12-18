@@ -14,6 +14,7 @@ extern unsigned int _Fx_DLY_SideCmp_Info[];
 typedef struct {
     unsigned magic, active_model;
     float optical_fast, optical_slow, fet_env, varimu_env, vca_env, neve_env;
+    float noise_env, noise_gain;
     float vca_gain, neve_gain, gr_meter, limit_gain;
     float draw_gr;
     ZvState z;
@@ -142,6 +143,19 @@ static inline float sanitize_level(float x)
     return level;
 }
 
+ZV_INLINE(noise_gate_target)
+static inline float noise_gate_target(float level)
+{
+    const float floor_level = 0.0007f;
+    const float open_level = 0.0030f;
+    float t;
+    if (level <= floor_level) return 0.20f;
+    if (level >= open_level) return 1.0f;
+    t = (level - floor_level) * recip_approx_pos(open_level - floor_level);
+    t = t * t * (3.0f - 2.0f * t);
+    return 0.20f + 0.80f * t;
+}
+
 ZV_INLINE(graph_axis_level)
 static inline float graph_axis_level(float db)
 {
@@ -252,6 +266,7 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
     float threshold, ratio, ratio_norm, attack_norm, release_norm;
     float attack, release, makeup, left_level, right_level;
     float gr_attack, gr_release, limit_release;
+    float noise_attack, noise_release, gate_close, gate_open;
     float optical_fast_attack, optical_slow_attack;
     float optical_fast_release, optical_slow_release;
     unsigned model, output_mode, hard_duck;
@@ -271,6 +286,8 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
         st->active_model = 5u;
         st->optical_fast = st->optical_slow = 0.0f;
         st->fet_env = st->varimu_env = st->vca_env = st->neve_env = 0.0f;
+        st->noise_env = 0.0f;
+        st->noise_gain = 1.0f;
         st->vca_gain = st->neve_gain = 1.0f;
         st->gr_meter = 0.0f;
         st->limit_gain = 1.0f;
@@ -339,6 +356,10 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
     gr_attack = time_coeff(0.015f);
     gr_release = time_coeff(0.18f);
     limit_release = time_coeff(0.05f);
+    noise_attack = time_coeff(0.0005f);
+    noise_release = time_coeff(0.15f);
+    gate_close = time_coeff(0.15f);
+    gate_open = time_coeff(0.003f);
 
     for (i = 0; i < 8u; ++i) {
         unsigned div_mode = output_mode >= 3u;
@@ -346,7 +367,14 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
         float key = div_mode ? dry[i + 8u] : fx[i + 8u];
         float key_level = sanitize_level(key), detector, effective_ratio;
         float knee, gain, wet, processed, output_left, output_right, reduction;
+        float gate_level;
         float peak;
+        gate_level = sanitize_level(program);
+        st->noise_env = follow(st->noise_env, gate_level,
+                               noise_attack, noise_release);
+        st->noise_gain = follow_gain(st->noise_gain,
+                                     noise_gate_target(st->noise_env),
+                                     gate_close, gate_open);
         if (model == 0u) {
             st->optical_fast = follow(st->optical_fast, key_level,
                                       optical_fast_attack, optical_fast_release);
@@ -398,7 +426,8 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
             if (reduction > 24.0f) reduction = 24.0f;
             st->gr_meter = follow(st->gr_meter, reduction, gr_attack, gr_release);
         }
-        wet = color_stage(program * gain * makeup, model, 1.0f - gain);
+        wet = color_stage(program * gain * makeup, model, 1.0f - gain) *
+              st->noise_gain;
         processed = wet * left_level;
         if (output_mode == 0u || output_mode == 3u) {
             output_left = processed + key * right_level;

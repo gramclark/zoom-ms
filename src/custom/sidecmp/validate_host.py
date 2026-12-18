@@ -38,6 +38,8 @@ subprocess.run([sys.executable, str(HERE / "build.py"), "--art-only"], check=Tru
     "  return !!(s->z.frame[(y >> 3u) * ZV_W + x] & (1u << (y & 7u)));\n"
     "}\n"
     "float sidecmp_gr_meter(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((SideCmpState *)d[0])->gr_meter; }\n"
+    "float sidecmp_noise_gain(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((SideCmpState *)d[0])->noise_gain; }\n"
+    "float sidecmp_noise_gate_target(float level) { return noise_gate_target(level); }\n"
     "int sidecmp_model_label(unsigned value, char *out) { return ZDL_GetLabel_4(value, out); }\n"
     "int sidecmp_output_label(unsigned value, char *out) { return output_label(value, out); }\n"
     "int sidecmp_ratio_label(unsigned value, char *out) { return ZDL_GetLabel_1(value, out); }\n"
@@ -73,6 +75,10 @@ lib.sidecmp_frame_pixel.argtypes = [C.POINTER(C.c_size_t), C.c_uint, C.c_uint]
 lib.sidecmp_frame_pixel.restype = C.c_int
 lib.sidecmp_gr_meter.argtypes = [C.POINTER(C.c_size_t)]
 lib.sidecmp_gr_meter.restype = C.c_float
+lib.sidecmp_noise_gain.argtypes = [C.POINTER(C.c_size_t)]
+lib.sidecmp_noise_gain.restype = C.c_float
+lib.sidecmp_noise_gate_target.argtypes = [C.c_float]
+lib.sidecmp_noise_gate_target.restype = C.c_float
 lib.sidecmp_model_label.argtypes = [C.c_uint, C.c_char_p]
 lib.sidecmp_model_label.restype = C.c_int
 lib.sidecmp_output_label.argtypes = [C.c_uint, C.c_char_p]
@@ -368,6 +374,25 @@ assert output_labels == ["Sum", "Par", "CmpL", "0Sum", "0Par"], output_labels
 assert [lib.sidecmp_output_from_knob(value * 0.01) for value in range(5)] == list(range(5))
 assert [lib.sidecmp_model_from_knob(value * 0.01) for value in range(5)] == list(range(5))
 checks.append("both pedal selectors have one labeled detent per choice")
+
+assert abs(lib.sidecmp_noise_gate_target(0.0002) - 0.20) < 1e-5
+assert abs(lib.sidecmp_noise_gate_target(0.003) - 1.0) < 1e-5
+assert abs(lib.sidecmp_noise_gate_target(0.00185) - 0.60) < 0.02
+for model in range(5):
+    gate = Instance()
+    gate.params[9] = model * 0.01
+    gate.params[10] = 0.01
+    gated_output = gate.run(stereo([0.0002] * frames, key_silent))
+    assert lib.sidecmp_noise_gain(gate.ctx) < 0.8
+    gated_tail = sum(abs(gated_output[2 * i])
+                     for i in range(frames - 1024, frames)) / 1024
+    assert gated_tail < 0.0002 * 0.8, (model, gated_tail)
+
+gate_open = Instance()
+gate_open.run(stereo(program, key_silent))
+assert lib.sidecmp_noise_gain(gate_open.ctx) > 0.99
+checks.append("light gate smoothly attenuates low-level input across all five voices")
+checks.append("gate opens for normal-level signals")
 
 assert [lib.sidecmp_gr_meter_x(x) for x in (0.0, 12.0, 24.0)] == [116, 64, 12]
 assert [lib.sidecmp_gr_meter_y(x) for x in (0.0, 12.0, 24.0)] == [43, 23, 43]
