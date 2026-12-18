@@ -90,8 +90,10 @@ Users can choose a compressor model with the `Type` setting: Optical, FET,
 Vari-Mu, VCA, Neve, `SPVin` (Vintage-inspired), or `Soul2` (Nano-inspired).
 SPVin uses a slower detector, softer knee, and gentler compression curve.
 Soul2 has a deliberately stronger nonlinear color stage and three attack
-ranges: Fast, Medium, and Slow. `Atk` remains a continuous knob; Soul2 maps
-its lower, middle, and upper ranges to those three responses.
+choices on the existing continuous `Atk` knob: the lower third is Fast, the
+middle third is Med, and the upper third is Slow. The knob remains continuous
+for the other voices; Soul2's ranges are selectable regions, not physical
+detents. The default `Atk` value is 100, selecting Slow.
 
 The default selects Soul2 with `Thrs` 80, `Ratio` 90, slow attack, and +15.4
 dB of makeup gain. `Ratio` is set to 90 rather than 100 because the maximum
