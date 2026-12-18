@@ -2,6 +2,7 @@
 """Exercise SideCmp DSP and its zvis frame path on the host."""
 import ctypes as C
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -24,12 +25,8 @@ assert [param["name"] for param in manifest["params"]] == [
 assert all(len(param["name"]) <= 5 for param in manifest["params"])
 assert manifest["params"][2]["max"] == 100
 assert manifest["params"][5]["max"] == 4
-assert manifest["params"][0]["default"] == 80
-assert manifest["params"][1]["default"] == 90
-assert manifest["params"][2]["default"] == 100
+assert [p["default"] for p in manifest["params"]] == [50, 20, 50, 50, 4, 0, 50, 50, 35]
 assert manifest["params"][4]["max"] == 6
-assert manifest["params"][4]["default"] == 6
-assert manifest["params"][8]["default"] == 80
 assert manifest["params"][4]["labels"] == [
     "Opt", "FET", "VMu", "VCA", "Nev", "SPVin", "Soul2"
 ]
@@ -388,6 +385,7 @@ for value in range(5):
 assert output_labels == ["Sum", "Par", "CmpL", "0Sum", "0Par"], output_labels
 assert [lib.sidecmp_output_from_knob(value * 0.01) for value in range(5)] == list(range(5))
 assert [lib.sidecmp_model_from_knob(value * 0.01) for value in range(7)] == list(range(7))
+assert lib.sidecmp_model_from_knob(manifest["params"][4]["default"] * 0.01) == 4
 assert all(abs(actual - expected) < 1e-7 for actual, expected in zip(
     (lib.sidecmp_nano_attack_seconds(value) for value in (0.2, 0.5, 0.8)),
     (0.0004, 0.006, 0.03)
@@ -405,9 +403,9 @@ assert lib.sidecmp_color_stage(0.5, 6, 1.0) > (
 )
 checks.append("Soul2 has a stronger nonlinear color stage than the clean VCA model")
 
-assert abs(lib.sidecmp_noise_gate_target(0.0002) - 0.20) < 1e-5
-assert abs(lib.sidecmp_noise_gate_target(0.003) - 1.0) < 1e-5
-assert abs(lib.sidecmp_noise_gate_target(0.00185) - 0.60) < 0.02
+assert abs(lib.sidecmp_noise_gate_target(0.002) - 0.05) < 1e-5
+assert abs(lib.sidecmp_noise_gate_target(0.008) - 1.0) < 1e-5
+assert abs(lib.sidecmp_noise_gate_target(0.005) - 0.525) < 0.002
 for model in range(7):
     gate = Instance()
     gate.params[9] = model * 0.01
@@ -421,8 +419,30 @@ for model in range(7):
 gate_open = Instance()
 gate_open.run(stereo(program, key_silent))
 assert lib.sidecmp_noise_gain(gate_open.ctx) > 0.99
-checks.append("light gate smoothly attenuates low-level input across all seven voices")
+checks.append("gate smoothly attenuates low-level input across all seven voices")
 checks.append("gate opens for normal-level signals")
+
+hum_frames = 44104
+hum = [0.003 * math.sin(2 * math.pi * 60 * i / 44100) for i in range(hum_frames)]
+silent = [0.0] * hum_frames
+hum_gate = Instance()
+hum_gate.params[10] = 0.01
+hum_out = hum_gate.run(stereo(hum, silent))
+assert lib.sidecmp_noise_gain(hum_gate.ctx) < 0.25
+assert max(abs(hum_out[2 * i]) for i in range(hum_frames - 4416, hum_frames)) < 0.00075
+checks.append("a -50 dBFS peak 60 Hz hum is attenuated between notes")
+
+hum_gate.run(stereo([0.1] * frames, key_silent))
+assert lib.sidecmp_noise_gain(hum_gate.ctx) > 0.99
+hum_gate.run(stereo([0.0002] * 8, [0.0] * 8))
+assert lib.sidecmp_noise_gain(hum_gate.ctx) > 0.98
+checks.append("gate reopens for playing and closes gradually to preserve decays")
+
+right_hum = Instance()
+right_hum.params[10] = 0.01
+right_out = right_hum.run(stereo(silent, hum))
+assert max(abs(right_out[2 * i + 1] - hum[i]) for i in range(hum_frames)) < 1e-7
+checks.append("parallel R path is not gated")
 
 soul2_preset = Instance()
 soul2_preset.params[5] = 0.80

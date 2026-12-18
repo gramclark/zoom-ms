@@ -36,9 +36,8 @@ and callback-cost tradeoff, not a pedal-specific emulation of the full
 Electro-Harmonix Freeze architecture. The build has not been validated on
 pedal hardware.
 
-The supplied Frost 128×64 cover artwork is used as the Effect Manager
-selection image. Its single-color source is suitable for the repository's monochrome
-Zoom cover format.
+The supplied Frost 128×64 artwork is the static pedal cover and Effect Manager
+selection image. The pedal's normal parameter boxes appear over the cover.
 
 Build and host validation follow the same conventions as `SideCmp`:
 
@@ -97,10 +96,12 @@ PUMP IT. When Ratio is at maximum, the L signal will be hard ducked to zero.
 Threshold (`Thrs`), Attack (`Atk`), Release (`Rel`) and Makeup (`MkUp`) params
 behave as standard for compressors.
 
-Pump It also applies a gentle, fixed noise gate to the compressed L path for
-all voices. It attenuates very low input levels smoothly and has a slow release
-to preserve tails; it cannot remove noise while a signal is active, and may
-soften very quiet decays. The existing output limiter remains responsible for
+Pump It also applies a fixed noise gate to the compressed L path for all
+voices. It detects the L input before compression and smoothly reduces quiet
+input, with up to about 26 dB of attenuation between notes. It does not remove
+hum while playing, cannot close on hum louder than its fixed threshold, and
+may shorten quiet decays. The R signal is not gated and can still be heard in
+Sum and Parallel modes. The existing output limiter remains responsible for
 preventing digital overs.
 
 Users can choose a compressor model with the `Type` setting: Optical, FET,
@@ -110,13 +111,15 @@ Soul2 has a deliberately stronger nonlinear color stage and three attack
 choices on the existing continuous `Atk` knob: the lower third is Fast, the
 middle third is Med, and the upper third is Slow. The knob remains continuous
 for the other voices; Soul2's ranges are selectable regions, not physical
-detents. The default `Atk` value is 100, selecting Slow.
+detents. Set `Atk` to the upper third for Slow.
 
-The default selects Soul2 with `Thrs` 80, `Ratio` 90, slow attack, and +15.4
-dB of makeup gain. `Ratio` is set to 90 rather than 100 because the maximum
-detent invokes Pump It's existing Duck/hard-mute behavior. The output limiter
-continues to cap peaks. SPVin and Soul2 are digital response approximations,
-not component-level JFET/4558 or OTA circuit emulations.
+The default selects Neve (`Nev`) with `Thrs` 50, `Ratio` 20, `Atk` 50,
+`Rel` 50, and `MkUp` 35 (about +3 dB). Ratio is nonlinear: 20 is roughly
+4.4:1 on the Neve model, while 50 would be over 20:1. For a strongly
+colored Soul2 sound, try `Thrs` 80, `Ratio` 90, `Atk` 100 (Slow), and
+`MkUp` 80 (+15.4 dB). `Ratio` 100 invokes Pump It's Duck/hard-mute behavior.
+SPVin and Soul2 are digital response approximations, not component-level
+JFET/4558 or OTA circuit emulations.
 
 There are controls to adjust L and R channel volume levels (`LVol` and `RVol`,
 respectively). These are especially useful on Sum or 0Sum modes where both

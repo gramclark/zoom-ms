@@ -151,14 +151,14 @@ static inline float sanitize_level(float x)
 ZV_INLINE(noise_gate_target)
 static inline float noise_gate_target(float level)
 {
-    const float floor_level = 0.0007f;
-    const float open_level = 0.0030f;
+    const float floor_level = 0.0020f;
+    const float open_level = 0.0080f;
     float t;
-    if (level <= floor_level) return 0.20f;
+    if (level <= floor_level) return 0.05f;
     if (level >= open_level) return 1.0f;
     t = (level - floor_level) * recip_approx_pos(open_level - floor_level);
     t = t * t * (3.0f - 2.0f * t);
-    return 0.20f + 0.80f * t;
+    return 0.05f + 0.95f * t;
 }
 
 ZV_INLINE(graph_axis_level)
