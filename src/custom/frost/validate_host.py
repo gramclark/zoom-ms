@@ -124,6 +124,14 @@ latch.run(stereo(0.10))
 assert lib.frost_is_frozen(latch.ctx) == 1
 checks.append("Latch remains frozen after the capture switch is released")
 
+for knob, expected in ((0.0, 1024), (1.0, 16384)):
+    boundary = Instance()
+    boundary.params[13] = knob
+    boundary.params[11] = 1.0
+    boundary.run(stereo(0.25))
+    assert lib.frost_capture_len(boundary.ctx) == expected
+checks.append("Capture length reaches both knob endpoints")
+
 moment = Instance()
 moment.params[5] = 0.0
 moment.params[6] = 1.0
