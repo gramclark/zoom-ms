@@ -36,9 +36,8 @@ and callback-cost tradeoff, not a pedal-specific emulation of the full
 Electro-Harmonix Freeze architecture. The build has not been validated on
 pedal hardware.
 
-The supplied Frost 128×64 cover artwork is used as the Effect Manager
-selection image. Its single-color source is suitable for the repository's monochrome
-Zoom cover format.
+The supplied Frost 128×64 artwork is the static pedal cover and Effect Manager
+selection image. The pedal's normal parameter boxes appear over the cover.
 
 Build and host validation follow the same conventions as `SideCmp`:
 
