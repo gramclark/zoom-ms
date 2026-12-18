@@ -1,7 +1,7 @@
 {
   "effect_name": "SideCmp",
   "display_name": "Pump It",
-  "comment": "Sidechain compressor: compresses the Fx-buffer L signal using R as its detector. Output modes are Sum, Parallel, Comp L, 0Sum, and 0Par. The 0 modes replace RTFM at the group boundary: they use Div0's Dry R signal as the sidechain and route compressed L plus R as a mono sum or separate L/R signals for a following effects group. Use Div0 first, then group 1, Pump It, and group 2; do not also use RTFM. Includes seven compressor-inspired responses, including SPVin and Soul2 digital approximations, a light noise gate, linked output safety limiter, and live 0-24 dB gain-reduction meter. Intended for MS-70CDR 2.10 at 44.1 kHz.",
+  "comment": "Sidechain compressor: compresses the Fx-buffer L signal using R as its detector. Output modes are Sum, Parallel, Comp L, 0Sum, and 0Par. The 0 modes replace RTFM at the group boundary: they use Div0's Dry R signal as the sidechain and route compressed L plus R as a mono sum or separate L/R signals for a following effects group. Use Div0 first, then group 1, Pump It, and group 2; do not also use RTFM. Includes seven compressor-inspired responses, including SPVin and Soul2 digital approximations, a fixed noise gate, linked output safety limiter, and live 0-24 dB gain-reduction meter. Intended for MS-70CDR 2.10 at 44.1 kHz.",
   "audio_func_name": "Fx_DLY_SideCmp",
   "gid": 1,
   "fxid": 947,
@@ -9,15 +9,15 @@
   "flags_byte": 1,
   "materialize_init": true,
   "params": [
-    {"name": "Thrs", "type": "knob", "max": 100, "default": 80, "comment": "Sidechain threshold, approximately -80 dBFS to -12 dBFS."},
-    {"name": "Ratio", "type": "knob", "max": 100, "default": 90, "comment": "Compression from 1:1 to 100:1, blending smoothly into Duck over the top 10% of knob travel. At maximum, displays Duck and hard-mutes the compressed signal when the sidechain reaches twice Threshold."},
-    {"name": "Atk", "type": "knob", "max": 100, "default": 100, "comment": "Continuous, compressor-model-dependent attack control. On Soul2, the lower third selects Fast, the middle third Med, and the upper third Slow; other voices retain their continuous response."},
-    {"name": "Rel", "type": "knob", "max": 100, "default": 45, "comment": "Compressor-model-dependent release control."},
-    {"name": "Type", "type": "knob", "max": 6, "default": 6, "labels": ["Opt", "FET", "VMu", "VCA", "Nev", "SPVin", "Soul2"], "comment": "Stepped selector: Optical, FET, Vari-Mu, VCA, Neve, SPVin (Vintage JFET/4558-inspired), Soul2 (Nano OTA-inspired). The new models are digital response approximations, not circuit emulations."},
+    {"name": "Thrs", "type": "knob", "max": 100, "default": 50, "comment": "Sidechain threshold, approximately -80 dBFS to -12 dBFS."},
+    {"name": "Ratio", "type": "knob", "max": 100, "default": 20, "comment": "Compression from 1:1 to 100:1, blending smoothly into Duck over the top 10% of knob travel. At maximum, displays Duck and hard-mutes the compressed signal when the sidechain reaches twice Threshold."},
+    {"name": "Atk", "type": "knob", "max": 100, "default": 50, "comment": "Continuous, compressor-model-dependent attack control. On Soul2, the lower third selects Fast, the middle third Med, and the upper third Slow; other voices retain their continuous response."},
+    {"name": "Rel", "type": "knob", "max": 100, "default": 50, "comment": "Compressor-model-dependent release control."},
+    {"name": "Type", "type": "knob", "max": 6, "default": 4, "labels": ["Opt", "FET", "VMu", "VCA", "Nev", "SPVin", "Soul2"], "comment": "Stepped selector: Optical, FET, Vari-Mu, VCA, Neve, SPVin (Vintage JFET/4558-inspired), Soul2 (Nano OTA-inspired). The new models are digital response approximations, not circuit emulations."},
     {"name": "Mode", "type": "knob", "max": 4, "default": 0, "labels": ["Sum", "Par", "CmpL", "0Sum", "0Par"], "comment": "0Sum and 0Par use Div0's Dry R signal as the key; they route compressed Fx L plus R as mono or separate L/R signals."},
     {"name": "LVol", "type": "knob", "max": 100, "default": 50, "comment": "Output level for compressed L (and its contribution in Sum), 0 to 4x."},
     {"name": "RVol", "type": "knob", "max": 100, "default": 50, "comment": "Output level for the R signal (Sum, Parallel, 0Sum, and 0Par), 0 to 4x."},
-    {"name": "MkUp", "type": "knob", "max": 100, "default": 80, "comment": "Post-compression makeup gain from 0 to approximately +24 dB for stronger pumping."}
+    {"name": "MkUp", "type": "knob", "max": 100, "default": 35, "comment": "Post-compression makeup gain from 0 to approximately +24 dB for stronger pumping."}
   ],
   "audio_nop": false
 }
