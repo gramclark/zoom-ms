@@ -98,7 +98,8 @@ void Fx_DLY_PissFactory(uintptr_t *ctx)
     drive = zoom_param_norm01(params[7], 0.65f);
     stab = zoom_param_norm01(params[8], 1.0f);
     fat = zoom_param_norm01(params[9], 0.0f) >= 0.005f;
-    level = 2.0f * zoom_param_norm01(params[10], 0.3f);
+    level = zoom_param_norm01(params[10], 0.3f);
+    level = 2.0f * level * level;
     threshold = gate < 0.01f ? 0.0f : 0.001f + 0.20f * gate * gate;
     gain = 2.0f + 38.0f * drive * drive;
     bass = fat ? 0.65f : -0.80f;

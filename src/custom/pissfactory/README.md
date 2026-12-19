@@ -21,6 +21,14 @@ sound. For oscillation try `Gate` 0, `Comp` 60, `Drive` 50, `Stab` 20 and
 switch between the voices. Start `Level` at 10 and increase carefully; defaults
 are Gate 20, Comp 50, Drive 65, Stab 100, Voice Norm, Level 30.
 
+`Level` is applied after distortion, so you can keep a fuzzy tone at lower
+output. Its tapered response gives more control in the lower and middle range;
+the maximum remains unchanged. Compared with the original release, Level 30
+is approximately 10.5 dB quieter and Level 50 approximately 6 dB quieter
+before limiting. Existing patches retain their knob settings but will sound
+quieter; adjust them cautiously. Actual loudness and limiter action depend on
+the signal and subsequent equipment.
+
 A fixed, linked stereo limiter after `Level` bounds finite digital output
 samples to 0.94 in this effect. It does **not** make the effect safe to hear:
 oscillation, distortion, downstream gain, equipment, and listening volume can
@@ -30,7 +38,9 @@ Other effects after it and the pedal's physical output can exceed this digital
 sample bound.
 
 The original cover art is also rendered into `dist/PissFact.png` for Zoom
-Effect Manager. Back up patches and effects before installing
+Effect Manager. The cover leaves the pedal's knob boxes clear; this does not
+establish the cause of the reported display issue, which remains unverified.
+Back up patches and effects before installing
 `dist/PissFact.ZDL`. Keep the same-named PNG beside the ZDL. The eight-character
 basename avoids a reported MS-70CDR filename truncation and collision hazard;
 the internal identity and 12-byte `Piss Factory` display label are unchanged.
@@ -48,8 +58,8 @@ python3 src/custom/pissfactory/validate_host.py
 
 The linker declares a DSP cost of 31.0, shared with the existing custom build
 pipeline; this is an estimate, not a measurement of this effect. The target
-build uses 52 bytes of instance state, 4,384 bytes of audio code and 8,856
-bytes of loadable code/data (11,306 bytes in the ZDL). This build has **not**
+build uses 52 bytes of instance state, 4,416 bytes of audio code and 8,840
+bytes of loadable code/data (11,290 bytes in the ZDL). This revision has **not**
 been tested on pedal hardware, so loading, bypass, resource use, control
 mapping, sound, and stability on the device are unverified. If it does not
 load or the pedal becomes unresponsive, restart and restore the backed-up setup.

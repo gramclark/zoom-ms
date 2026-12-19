@@ -15,7 +15,7 @@
     {"name": "Drive", "type": "knob", "max": 100, "default": 65, "comment": "Fuzz gain."},
     {"name": "Stab", "type": "knob", "max": 100, "default": 100, "comment": "Lower settings introduce pitched instability and self-oscillation."},
     {"name": "Voice", "type": "knob", "max": 1, "default": 0, "labels": ["Norm", "Fat"], "comment": "Normal or extended-low-frequency fat voicing."},
-    {"name": "Level", "type": "knob", "max": 100, "default": 30, "comment": "Output level before the fixed digital limiter."}
+    {"name": "Level", "type": "knob", "max": 100, "default": 30, "comment": "Output level before the fixed digital limiter; a tapered response gives finer control at moderate volumes."}
   ],
   "audio_nop": false
 }

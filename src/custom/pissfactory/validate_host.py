@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image
 from build import cover
-from decode_picture import decode_picture
+from decode_picture import decode_picture, read_image_info
 from lcd_geometry import PIXEL_ASPECT
 from zdl import Zdl
 
@@ -36,6 +36,12 @@ assert b"Dll_PissFactory\0" in parsed.elf
 assert b"ZDL_DYN_PissFactory.out\0" in parsed.elf
 pixels, _ = decode_picture(str(zdl))
 assert pixels == cover().pixels
+info = read_image_info(str(zdl))
+assert info and (info["width"], info["height"]) == (128, 64)
+for _, x, y in info["knobs"]:
+    assert not any(pixels[row][col]
+                   for row in range(y, min(y + 15, 64))
+                   for col in range(x, min(x + 20, 128)))
 image = Image.new("RGBA", (128, 64))
 image.putdata([(0, 0, 0, 255) if bit else (255, 255, 255, 0)
                for row in pixels for bit in row])
@@ -115,7 +121,7 @@ with tempfile.TemporaryDirectory() as temporary:
     quiet = closed.run(signal(.025))
     assert rms(quiet[-4096:]) < 0.0001
     loud = closed.run(signal(.6))
-    assert rms(loud[-4096:]) > 0.1
+    assert rms(loud[-4096:]) > 0.03
     tail = closed.run([0.0] * 32768)
     assert rms(tail[-4096:]) < 0.0001
 
@@ -137,7 +143,7 @@ with tempfile.TemporaryDirectory() as temporary:
     silence = [0.0] * 32768
     assert rms(stable.run(silence)[-8192:]) < .001
     normal_osc = unstable.run(silence)[-8192::2]
-    assert rms(normal_osc) > .05
+    assert rms(normal_osc) > .015
     fat_osc = Instance()
     fat_osc.params[5], fat_osc.params[8], fat_osc.params[9] = 0, 0, .01
     lower_osc = fat_osc.run(silence)[-8192::2]
@@ -160,7 +166,40 @@ with tempfile.TemporaryDirectory() as temporary:
     stereo = Instance()
     stereo.params[5] = 0
     left_only = stereo.run([v for x in signal(.2, count=1024)[::2] for v in (x, 0)])
-    assert rms(left_only[::2]) > .05 and max(map(abs, left_only[1::2])) < 1e-8
+    assert rms(left_only[::2]) > .015 and max(map(abs, left_only[1::2])) < 1e-8
+
+    # Measure output ratios on the same nonlinear signal, below limiting.
+    # This proves the taper changes volume, not the pre-level fuzz waveform.
+    levels = {}
+    source = signal(.2, frequency=220, count=16384)
+    for setting in (0.1, 0.2, 0.3, 0.4, 0.5):
+        fuzz = Instance()
+        fuzz.params[5], fuzz.params[10] = 0, setting
+        levels[setting] = fuzz.run(source)[-8192::2]
+    reference = levels[0.5]
+    for setting, rendered in levels.items():
+        expected_ratio = (setting / 0.5) ** 2
+        assert abs(rms(rendered) / rms(reference) - expected_ratio) < 1e-5
+        assert max(abs(a - expected_ratio * b)
+                   for a, b in zip(rendered, reference)) < 1e-5
+    assert all(rms(levels[a]) < rms(levels[b])
+               for a, b in zip((.1, .2, .3, .4), (.2, .3, .4, .5)))
+    legacy_default = Instance()
+    legacy_default.params[5], legacy_default.params[10] = 0, math.sqrt(.3)
+    legacy_output = legacy_default.run(source)[-8192::2]
+    ratio = rms(levels[.3]) / rms(legacy_output)
+    assert abs(ratio - .3) < 1e-5
+    # Subtract the best-fitting fundamental to confirm audible nonlinear content.
+    samples = reference
+    omega = 2 * math.pi * 220 / 44100
+    start = 16384 - len(samples)
+    sin = [math.sin(omega * (start + i)) for i in range(len(samples))]
+    cos = [math.cos(omega * (start + i)) for i in range(len(samples))]
+    a = 2 * sum(x * y for x, y in zip(samples, sin)) / len(samples)
+    b = 2 * sum(x * y for x, y in zip(samples, cos)) / len(samples)
+    residual = [x - a * y - b * z for x, y, z in zip(samples, sin, cos)]
+    assert rms(residual) > 0.10 * rms(samples)
 
     print(f"Host checks passed; state {lib.state_size()} bytes; "
-          f"50 Hz normal/fat RMS {nr:.4f}/{fr:.4f}; peak {max(map(abs, output)):.6f}")
+          f"50 Hz normal/fat RMS {nr:.4f}/{fr:.4f}; "
+          f"default/old default gain {ratio:.4f}; peak {max(map(abs, output)):.6f}")
