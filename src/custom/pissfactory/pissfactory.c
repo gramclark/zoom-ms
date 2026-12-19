@@ -70,7 +70,7 @@ void Fx_DLY_PissFactory(uintptr_t *ctx)
     unsigned *magic_dst = *(unsigned **)ctx[11];
     uintptr_t base, end;
     PissState *s;
-    float gate, comp, drive, stab, level, threshold, gain, bass, depth, step;
+    float gate, comp, drive, stab, level, dry, piss, threshold, gain, bass, depth, step;
     unsigned fat, i, channel;
     *magic_dst = *magic_src;
     if (params[0] < 0.5f) return;
@@ -100,6 +100,8 @@ void Fx_DLY_PissFactory(uintptr_t *ctx)
     fat = zoom_param_norm01(params[9], 0.0f) >= 0.005f;
     level = zoom_param_norm01(params[10], 0.3f);
     level = 2.0f * level * level;
+    dry = zoom_param_norm01(params[11], 0.0f);
+    piss = zoom_param_norm01(params[12], 1.0f);
     threshold = gate < 0.01f ? 0.0f : 0.001f + 0.20f * gate * gate;
     gain = 2.0f + 38.0f * drive * drive;
     bass = fat ? 0.65f : -0.80f;
@@ -118,8 +120,10 @@ void Fx_DLY_PissFactory(uintptr_t *ctx)
             s->ch[0].gate = 1.0f;
             s->ch[1].gate = 1.0f;
         }
-        left = fuzz_channel(&s->ch[0], fx[i], threshold, gain, comp, osc, bass) * level;
-        right = fuzz_channel(&s->ch[1], fx[i + 8u], threshold, gain, comp, osc, bass) * level;
+        left = fuzz_channel(&s->ch[0], fx[i], threshold, gain, comp, osc, bass)
+               * level * piss + limit_sample(fx[i], 4.0f) * dry;
+        right = fuzz_channel(&s->ch[1], fx[i + 8u], threshold, gain, comp, osc, bass)
+                * level * piss + limit_sample(fx[i + 8u], 4.0f) * dry;
         peak = left < 0.0f ? -left : left;
         required = right < 0.0f ? -right : right;
         if (required > peak) peak = required;

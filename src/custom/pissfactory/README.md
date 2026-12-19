@@ -1,11 +1,12 @@
 # Piss Factory
 
 Piss Factory is an original digital fuzz approximation for the MS-70CDR at
-44.1 kHz, not a component-level emulation of a Fuzz Factory. It uses six
-controls on two pages:
+44.1 kHz, not a component-level emulation of a Fuzz Factory. It uses eight
+controls on three pages:
 
 - **Page 1:** `Gate`, `Comp`, `Drive`
 - **Page 2:** `Stab`, `Voice`, `Level`
+- **Page 3:** `Dry`, `Piss`
 
 `Gate` raises the input threshold; high settings abruptly cut quiet notes for
 a gated, velcro-like decay. `Comp` increases saturation and `Drive` increases
@@ -25,11 +26,17 @@ are Gate 20, Comp 50, Drive 65, Stab 100, Voice Norm, Level 30.
 output. Its tapered response gives more control in the lower and middle range;
 the maximum remains unchanged. Compared with the original release, Level 30
 is approximately 10.5 dB quieter and Level 50 approximately 6 dB quieter
-before limiting. Existing patches retain their knob settings but will sound
-quieter; adjust them cautiously. Actual loudness and limiter action depend on
+before limiting. Actual loudness and limiter action depend on
 the signal and subsequent equipment.
 
-A fixed, linked stereo limiter after `Level` bounds finite digital output
+`Dry` independently controls the clean input from 0 to unity. `Piss` controls
+the fuzz from 0 to unity after `Level`. Both paths are summed before the
+limiter; `Level` does not affect the dry path. Defaults are Dry 0 and Piss
+100, preserving the previous fuzz-only sound for newly initialized instances.
+Existing patches may not initialize newly added controls to those defaults;
+check and set Dry 0 and Piss 100 after updating if needed.
+
+A fixed, linked stereo limiter after the mix bounds finite digital output
 samples to 0.94 in this effect. It does **not** make the effect safe to hear:
 oscillation, distortion, downstream gain, equipment, and listening volume can
 still produce dangerously loud sound. Lower monitor volume before enabling or
@@ -59,8 +66,8 @@ python3 src/custom/pissfactory/validate_host.py
 
 The linker declares a DSP cost of 31.0, shared with the existing custom build
 pipeline; this is an estimate, not a measurement of this effect. The target
-build uses 52 bytes of instance state, 4,416 bytes of audio code and 8,784
-bytes of loadable code/data (11,234 bytes in the ZDL). This revision has **not**
+build uses 52 bytes of instance state, 5,056 bytes of audio code and 10,608
+bytes of loadable code/data (13,186 bytes in the ZDL). This revision has **not**
 been tested on pedal hardware, so loading, bypass, resource use, control
 mapping, sound, and stability on the device are unverified. If it does not
 load or the pedal becomes unresponsive, restart and restore the backed-up setup.
