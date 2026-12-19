@@ -1,7 +1,7 @@
 {
   "effect_name": "Frost",
   "display_name": "Frost",
-  "comment": "Frost is a Pico Freeze-style mono sound retainer. Latch, Moment, and Auto capture modes; separate Dry and Effect levels; Speed/Layer behavior; Gliss portamento; attack/decay selection; transient sensitivity; and capture length. Zoom LED indication fades in and out rather than changing LED colors. Intended for MS-70CDR 2.10 at 44.1 kHz.",
+  "comment": "Frost is a Pico Freeze-style mono sound retainer. Latch, Moment, and Auto capture modes; separate Dry and Effect levels; Speed/Layer behavior; Gliss portamento; attack/decay selection; transient sensitivity; and capture length. On MIDISTOMP v2.0.5, the selected effect uses the LED for capture level and Auto readiness. Intended for MS-70CDR 2.10 at 44.1 kHz.",
   "audio_func_name": "Fx_DLY_Frost",
   "gid": 1,
   "fxid": 470,
@@ -11,12 +11,12 @@
   "params": [
     {"name": "Dry", "type": "knob", "max": 100, "default": 50, "comment": "Independent dry output level, 0 to 2x."},
     {"name": "Effect", "type": "knob", "max": 100, "default": 50, "comment": "Independent frozen/retained layer level, 0 to 2x."},
-    {"name": "Mode", "type": "knob", "max": 2, "default": 0, "labels": ["Latch", "Mmnt", "Auto"], "comment": "Latch holds knob captures, Moment releases when Frz is switched off, and Auto captures on threshold. The footswitch toggles capture in every mode."},
+    {"name": "Mode", "type": "knob", "max": 2, "default": 0, "labels": ["Latch", "Mmnt", "Auto"], "comment": "Latch captures on press and releases on double-tap. Moment and Auto support physical hold in the MIDISTOMP effect view; otherwise the footswitch uses on/off toggles."},
     {"name": "Speed", "type": "knob", "max": 100, "default": 50, "comment": "Layer attenuation/stacking in Latch, fade speed in Moment, and decay/attack speed in Auto."},
     {"name": "Gliss", "type": "knob", "max": 100, "default": 0, "comment": "Portamento/glide time between consecutive captures; fully counterclockwise disables gliss."},
     {"name": "A/D", "type": "knob", "max": 1, "default": 0, "labels": ["Dcy", "Atk"], "comment": "Zoom mapping for the Pico Auto Speed assignment: decay or attack."},
     {"name": "Frz", "type": "knob", "max": 1, "default": 0, "labels": ["Off", "On"], "comment": "Latch or Moment capture; in Auto mode On suspends further automatic captures."},
-    {"name": "Sens", "type": "knob", "max": 100, "default": 0, "comment": "Auto-capture signal threshold; zero disables automatic capture."},
+    {"name": "Sens", "type": "knob", "max": 100, "default": 80, "comment": "Auto-capture signal threshold; zero disables automatic capture."},
     {"name": "Len", "type": "knob", "max": 100, "default": 50, "comment": "Recent capture window, approximately 23 milliseconds to 371 milliseconds."}
   ],
   "audio_nop": false

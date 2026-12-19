@@ -27,6 +27,10 @@ assert len(selection_art) == 1024 and any(selection_art)
 (OUT / "host.c").write_text(
     '#include "' + str(HERE / "frost.c") + '"\n'
     "unsigned int _Fx_DLY_Frost_Info[16] = {[3]=128u,[4]=64u,[5]=0x1234abcdu};\n"
+    "volatile uintptr_t *frost_host_services = 0;\n"
+    "volatile uintptr_t *frost_host_transport = 0;\n"
+    "void frost_set_services(uintptr_t *p) { frost_host_services = p; }\n"
+    "void frost_set_transport(uintptr_t *p) { frost_host_transport = p; }\n"
     "unsigned frost_picture(void) { return _Fx_DLY_Frost_Info[5]; }\n"
     "unsigned frost_state_bytes(void) { return sizeof(FrostState); }\n"
     "unsigned frost_is_frozen(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((FrostState *)d[0])->frozen; }\n"
@@ -51,6 +55,8 @@ subprocess.run([
 ], check=True)
 
 lib = C.CDLL(str(OUT / "host.so"))
+lib.frost_set_services.argtypes = [C.POINTER(C.c_size_t)]
+lib.frost_set_transport.argtypes = [C.POINTER(C.c_size_t)]
 lib.frost_picture.restype = C.c_uint
 lib.frost_state_bytes.restype = C.c_uint
 lib.frost_is_frozen.argtypes = [C.POINTER(C.c_size_t)]
@@ -117,6 +123,66 @@ checks.append("Static cover remains unchanged during audio processing")
 assert not lib.frost_is_frozen(idle.ctx)
 checks.append("idle preserves stereo even when the on/off state is off")
 
+led = Instance()
+services = (C.c_size_t * 32)()
+registers = (C.c_uint32 * 2)()
+services[0], services[31], services[15] = 0x5A4C5301, 0x5A4C53FF, 1
+services[13], services[14] = C.addressof(registers) + 4, C.addressof(registers)
+services[22] = C.addressof(led.params) + 4
+lib.frost_set_services(services)
+led.run(stereo(0.25, count=8))
+assert registers[:] == [0, 0], "Frost must not drive another effect's LED"
+services[22] = C.addressof(led.params)
+led.run(stereo(0.25, count=8))
+assert registers[:] == [1, 0], "An idle Frost should leave its LED dark"
+led.params[11] = 0.01
+led.run(stereo(0.25))
+assert registers[1] == 1, "An audible capture should light Frost's LED"
+registers[0] = registers[1] = 0
+services[22] = C.addressof(led.params) + 4
+led.run(stereo(0.25))
+assert registers[:] == [0, 0], "Frost must release the LED when the cursor moves"
+services[22] = C.addressof(led.params)
+services[0] = 0
+registers[0] = registers[1] = 0
+led.run(stereo(0.25))
+assert registers[:] == [0, 0], "Frost must not drive the LED without MIDISTOMP services"
+lib.frost_set_services(None)
+checks.append("MIDISTOMP LED indication is limited to the selected Frost instance")
+
+led_auto = Instance()
+led_auto.params[7] = 0.02
+led_auto.params[8] = 0.0
+led_auto.params[12] = 0.8
+services[0] = 0x5A4C5301
+services[22] = C.addressof(led_auto.params)
+lib.frost_set_services(services)
+led_auto.run(stereo(0.5, count=9000))
+def led_duty(instance):
+    lit = 0
+    for _ in range(32):
+        registers[0] = registers[1] = 0
+        instance.run(stereo(0.0, count=8))
+        lit += registers[1]
+    return lit
+bright = led_duty(led_auto)
+led_auto.run(stereo(0.0, count=16384))
+dim = led_duty(led_auto)
+assert bright > dim, "The LED should fade with the Auto decay envelope"
+lib.frost_set_services(None)
+checks.append("MIDISTOMP LED brightness follows the capture decay")
+
+led_ready = Instance()
+led_ready.params[7] = 0.02
+led_ready.params[12] = 0.8
+services[22] = C.addressof(led_ready.params)
+registers[0] = registers[1] = 0
+lib.frost_set_services(services)
+led_ready.run(stereo(0.0, count=16384))
+assert registers[:] == [1, 1], "Auto readiness must flash rather than stay on or off"
+lib.frost_set_services(None)
+checks.append("MIDISTOMP Auto readiness flashes")
+
 latch = Instance()
 latch.params[5] = 0.0
 latch.params[6] = 0.5
@@ -149,6 +215,60 @@ for knob, expected in ((0.0, 1024), (1.0, 16384)):
     assert lib.frost_capture_len(boundary.ctx) == expected
 checks.append("Capture length reaches both knob endpoints")
 
+auto_note = Instance()
+auto_note.params[5] = 0.0
+auto_note.params[7] = 0.02
+auto_note.params[8] = 1.0
+auto_note.params[12] = manifest["params"][7]["default"] / 100
+auto_note.run(stereo(0.0, count=16384))
+note = [0.8 * math.sin(2 * math.pi * 220 * i / 44100) for i in range(16384)]
+auto_note.run([sample for value in note[:8192] for sample in (value, value)])
+assert not lib.frost_is_frozen(auto_note.ctx), "Auto must collect the post-onset capture window"
+auto_note.run([sample for value in note[8192:] for sample in (value, value)])
+auto_output = auto_note.run(stereo(0.0, count=131072))[::2]
+assert rms(auto_output[10000:18000]) > 0.3, "Auto must capture the note, not the preceding silence"
+assert rms(auto_output[-8192:]) > rms(auto_output[10000:18000]) * 0.9, \
+    "Auto decay at maximum Speed must sustain indefinitely"
+checks.append("Auto captures an audible new note and maximum Speed sustains it")
+
+auto_note.run(stereo(0.0, count=8192))
+note = [0.8 * math.sin(2 * math.pi * 440 * i / 44100) for i in range(16384)]
+auto_note.run([sample for value in note for sample in (value, value)])
+recaptured = auto_note.run(stereo(0.0, count=16384))[::2]
+def correlation(samples, frequency):
+    return abs(sum(sample * math.sin(2 * math.pi * frequency * i / 44100)
+                   for i, sample in enumerate(samples))) + abs(
+        sum(sample * math.cos(2 * math.pi * frequency * i / 44100)
+            for i, sample in enumerate(samples)))
+assert rms(recaptured) > 0.3
+assert correlation(recaptured, 440) > 4 * correlation(recaptured, 220), \
+    "A later Auto onset must replace the earlier capture"
+checks.append("Auto recaptures a later note after silence")
+
+auto_hold = Instance()
+auto_hold.params[5] = 0.0
+auto_hold.params[7] = 0.02
+auto_hold.params[8] = 0.4
+auto_hold.params[12] = 0.5
+auto_hold.run(stereo(0.5, count=16384))
+auto_hold.params[11] = 0.01
+held_output = auto_hold.run(stereo(0.5, count=65536))[::2]
+assert rms(held_output[-8192:]) > rms(held_output[:8192]) * 0.9, \
+    "Auto hold must stop the current capture from decaying"
+checks.append("Auto Frz hold sustains the current capture")
+
+pending = Instance()
+pending.params[7] = 0.02
+pending.params[12] = 0.8
+pending.params[13] = 1.0
+pending.run(stereo(0.5, count=4096))
+pending.params[13] = 0.0
+pending.run(stereo(0.5, count=8192))
+assert not lib.frost_is_frozen(pending.ctx), "An in-progress Auto window must keep its original length"
+pending.run(stereo(0.5, count=8192))
+assert lib.frost_capture_len(pending.ctx) == 16384
+checks.append("Auto keeps the capture length selected at the onset")
+
 moment = Instance()
 moment.params[5] = 0.0
 moment.params[6] = 0.5
@@ -162,13 +282,32 @@ moment.run(stereo(0.10))
 assert lib.frost_is_frozen(moment.ctx) == 0
 checks.append("Mode=1 releases when Frz returns to 0")
 
+def moment_fades(speed):
+    effect = Instance()
+    effect.params[5] = 0.0
+    effect.params[7] = 0.01
+    effect.params[8] = speed
+    effect.run(stereo(0.5, count=16384))
+    effect.params[11] = 0.01
+    fade_in = effect.run(stereo(0.5, count=8192))[::2]
+    effect.run(stereo(0.5, count=65536))
+    effect.params[11] = 0.0
+    fade_out = effect.run(stereo(0.5, count=8192))[::2]
+    return rms(fade_in[-2048:]), rms(fade_out[-2048:])
+
+fast_in, fast_out = moment_fades(0.0)
+slow_in, slow_out = moment_fades(1.0)
+assert fast_in > slow_in * 2, "Moment Speed must control fade-in"
+assert slow_out > fast_out * 2, "Moment Speed must control fade-out"
+checks.append("Moment Speed controls both fade-in and fade-out")
+
 auto = Instance()
 auto.params[5] = 0.0
 auto.params[6] = 0.5
 auto.params[7] = 0.02
 auto.run(stereo(0.25))
 auto.params[12] = 0.50
-auto.run(stereo(0.50))
+auto.run(stereo(0.50, count=16384))
 assert lib.frost_is_frozen(auto.ctx) == 1
 auto.params[11] = 0.01
 held_ring = lib.frost_held_ring(auto.ctx)
@@ -178,7 +317,7 @@ assert lib.frost_is_frozen(auto.ctx) == 1
 assert lib.frost_held_ring(auto.ctx) == held_ring
 auto.params[11] = 0.0
 auto.run(stereo(0.0))
-auto.run(stereo(0.5))
+auto.run(stereo(0.5, count=16384))
 assert lib.frost_held_ring(auto.ctx) != held_ring
 checks.append("Mode=2 captures at threshold and Frz=1 suspends automatic recapture")
 
@@ -196,10 +335,11 @@ def auto_envelope(ad):
     effect.params[5] = 0.0
     effect.params[6] = 0.5
     effect.params[7] = 0.02
-    effect.params[8] = 1.0
+    effect.params[8] = 0.5
     effect.params[10] = ad
     effect.run(stereo(0.5))
     effect.params[12] = 0.5
+    effect.run(stereo(0.5, count=8712))
     return effect.run(stereo(0.5, count=4096))
 
 decay = auto_envelope(0.0)
@@ -224,7 +364,186 @@ stomp.params[0] = 0.0
 stomp.run(stereo(0.25))
 assert lib.frost_is_frozen(stomp.ctx) == 1
 assert lib.frost_picture() == 0x1234abcd, "Capture must not replace the static cover"
-checks.append("Each on/off edge alternates stomp capture and release")
+checks.append("A rapid pair of Latch on/off edges releases the capture")
+
+momentary_switch = Instance()
+momentary_switch.params[7] = 0.01
+momentary_switch.params[8] = 0.0
+momentary_switch.run(stereo(0.25))
+momentary_switch.params[0] = 0.0  # firmware flips on press
+momentary_switch.run(stereo(0.25, count=22056))
+assert lib.frost_is_frozen(momentary_switch.ctx) == 1
+momentary_switch.params[0] = 1.0  # MIDISTOMP flips back after a >=500 ms hold
+momentary_switch.run(stereo(0.25, count=8))
+assert lib.frost_is_frozen(momentary_switch.ctx) == 0
+momentary_switch.params[0] = 0.0  # a short press stays toggled
+momentary_switch.run(stereo(0.25, count=8))
+assert lib.frost_is_frozen(momentary_switch.ctx) == 1
+momentary_switch.params[0] = 1.0  # the next hold begins while frozen
+momentary_switch.run(stereo(0.25, count=22056))
+assert lib.frost_is_frozen(momentary_switch.ctx) == 0
+momentary_switch.params[0] = 0.0
+momentary_switch.run(stereo(0.25, count=8))
+assert lib.frost_is_frozen(momentary_switch.ctx) == 1
+checks.append("A modeled MIDISTOMP long hold captures and releases from an unfrozen start")
+
+transport = (C.c_size_t * 8)()
+transport[0] = 0x5A4D5401
+services[0], services[31] = 0x5A4C5301, 0x5A4C53FF
+lib.frost_set_services(services)
+lib.frost_set_transport(transport)
+
+physical_moment = Instance()
+physical_moment.params[7] = 0.01
+services[22] = C.addressof(physical_moment.params)
+physical_moment.run(stereo(0.25, count=16384))
+transport[6] = 1
+physical_moment.params[0] = 0.0
+physical_moment.run(stereo(0.25, count=8))
+assert lib.frost_is_frozen(physical_moment.ctx), "Short press must capture immediately"
+physical_moment.run(stereo(0.25, count=704))  # release occurred; flag waits for the 16 ms poll
+transport[6] = 0
+physical_moment.run(stereo(0.25, count=8))
+assert not lib.frost_is_frozen(physical_moment.ctx), "Short release must release Moment"
+transport[6] = 1
+physical_moment.params[0] = 1.0
+physical_moment.run(stereo(0.25, count=26464))
+assert lib.frost_is_frozen(physical_moment.ctx)
+physical_moment.params[0] = 0.0  # >=500 ms release flips before word 6 is cleared
+physical_moment.run(stereo(0.25, count=8))
+assert lib.frost_is_frozen(physical_moment.ctx)
+transport[6] = 0
+physical_moment.run(stereo(0.25, count=8))
+assert not lib.frost_is_frozen(physical_moment.ctx)
+transport[6] = 1
+physical_moment.params[0] = 1.0
+physical_moment.run(stereo(0.25, count=26464))
+transport[6] = 0
+physical_moment.run(stereo(0.25, count=8))
+physical_moment.params[0] = 0.0  # an on/off flip observed after the down flag clears
+physical_moment.run(stereo(0.25, count=8))
+assert not lib.frost_is_frozen(physical_moment.ctx), "Release flip must not recapture"
+checks.append("MIDISTOMP effect-view Moment follows short and long physical holds")
+
+combined_hold = Instance()
+combined_hold.params[7] = 0.01
+services[22] = C.addressof(combined_hold.params)
+combined_hold.run(stereo(0.25, count=16384))
+combined_hold.params[11] = 0.01
+combined_hold.run(stereo(0.25, count=8))
+transport[6] = 1
+combined_hold.params[0] = 0.0
+combined_hold.run(stereo(0.25, count=8))
+transport[6] = 0
+combined_hold.run(stereo(0.25, count=8))
+assert lib.frost_is_frozen(combined_hold.ctx), "Frz must keep Moment frozen after foot release"
+combined_hold.params[11] = 0.0
+combined_hold.run(stereo(0.25, count=8))
+assert not lib.frost_is_frozen(combined_hold.ctx)
+checks.append("Moment stays frozen while either manual hold is active")
+
+focus_hold = Instance()
+focus_hold.params[7] = 0.01
+services[22] = C.addressof(focus_hold.params)
+focus_hold.run(stereo(0.25, count=16384))
+transport[6] = 1
+focus_hold.params[0] = 0.0
+focus_hold.run(stereo(0.25, count=8))
+assert lib.frost_is_frozen(focus_hold.ctx)
+services[22] = C.addressof(physical_moment.params)
+focus_hold.run(stereo(0.25, count=8))
+assert not lib.frost_is_frozen(focus_hold.ctx), "Leaving Frost must release its physical hold"
+transport[6] = 0
+checks.append("Leaving Frost releases a momentary hold")
+
+unselected = Instance()
+unselected.params[7] = 0.01
+services[22] = C.addressof(physical_moment.params)
+unselected.run(stereo(0.25, count=16384))
+transport[6] = 1
+unselected.run(stereo(0.25, count=8))
+assert not lib.frost_is_frozen(unselected.ctx), "Another effect's footswitch must not trigger Frost"
+transport[6] = 0
+checks.append("An unselected Frost ignores another effect's physical hold")
+
+physical_latch = Instance()
+physical_latch.params[8] = 0.0
+services[22] = C.addressof(physical_latch.params)
+physical_latch.run(stereo(0.25, count=16384))
+transport[6] = 1
+physical_latch.params[0] = 0.0
+physical_latch.run(stereo(0.25, count=8))
+first_ring = lib.frost_held_ring(physical_latch.ctx)
+transport[6] = 0
+physical_latch.run(stereo(-0.25, count=16384))
+transport[6] = 1
+physical_latch.params[0] = 1.0
+physical_latch.run(stereo(-0.25, count=8))
+assert lib.frost_is_frozen(physical_latch.ctx)
+assert lib.frost_held_ring(physical_latch.ctx) != first_ring, "Latch must recapture on a later press"
+transport[6] = 0
+physical_latch.run(stereo(-0.25, count=800))
+transport[6] = 1
+physical_latch.params[0] = 0.0
+physical_latch.run(stereo(-0.25, count=8))
+assert not lib.frost_is_frozen(physical_latch.ctx), "A double-tap must release the freeze"
+transport[6] = 0
+physical_latch.run(stereo(-0.25, count=8))
+checks.append("MIDISTOMP Latch recaptures on later presses and releases on a double-tap")
+
+physical_auto = Instance()
+physical_auto.params[5] = 0.0
+physical_auto.params[7] = 0.02
+physical_auto.params[8] = 0.2
+physical_auto.params[12] = 0.8
+services[22] = C.addressof(physical_auto.params)
+physical_auto.run(stereo(0.5, count=16384))
+auto_ring = lib.frost_held_ring(physical_auto.ctx)
+transport[6] = 1
+physical_auto.params[0] = 0.0
+held_auto = physical_auto.run(stereo(0.0, count=8192))[::2]
+physical_auto.run(stereo(0.8, count=32768))
+assert lib.frost_held_ring(physical_auto.ctx) == auto_ring
+assert abs(held_auto[-1]) > abs(held_auto[0]) * 0.9, "Auto hold must stop decay"
+physical_auto.params[0] = 1.0
+physical_auto.run(stereo(0.8, count=8))
+transport[6] = 0
+physical_auto.run(stereo(0.0, count=8192))
+physical_auto.run(stereo(0.8, count=16384))
+assert lib.frost_held_ring(physical_auto.ctx) != auto_ring
+checks.append("MIDISTOMP Auto hold suspends decay and new captures until release")
+
+legacy = Instance()
+legacy.params[7] = 0.01
+services[22] = C.addressof(legacy.params)
+transport[0] = 0
+transport[6] = 1
+legacy.run(stereo(0.25, count=16384))
+legacy.params[0] = 0.0
+legacy.run(stereo(0.25, count=8))
+transport[6] = 0
+legacy.run(stereo(0.25, count=8))
+assert lib.frost_is_frozen(legacy.ctx), "An unqualified transport must not provide physical release"
+legacy.params[0] = 1.0
+legacy.run(stereo(0.25, count=8))
+assert not lib.frost_is_frozen(legacy.ctx)
+checks.append("Unqualified firmware falls back to on/off toggles")
+
+lib.frost_set_transport(None)
+lib.frost_set_services(None)
+
+stock_latch = Instance()
+stock_latch.run(stereo(0.2, count=16384))
+stock_latch.params[0] = 0.0
+stock_latch.run(stereo(0.2, count=16384))
+stock_ring = lib.frost_held_ring(stock_latch.ctx)
+stock_latch.params[0] = 1.0
+stock_latch.run(stereo(-0.2, count=8))
+assert lib.frost_is_frozen(stock_latch.ctx) and lib.frost_held_ring(stock_latch.ctx) != stock_ring
+stock_latch.params[0] = 0.0
+stock_latch.run(stereo(-0.2, count=8))
+assert not lib.frost_is_frozen(stock_latch.ctx)
+checks.append("Without MIDISTOMP, Latch uses spaced on/off edges to recapture and a double-tap to release")
 
 short_history = Instance()
 short_history.params[11] = 0.01
@@ -254,6 +573,27 @@ assert max(abs(v) for v in gliss_out[-4096:]) > 0.04
 assert gliss_out[-2] < 0
 checks.append("Gliss captures and morphs to fresh audio while retaining the previous capture")
 
+glide = Instance()
+glide.params[5] = 0.0
+glide.params[8] = 0.0
+glide.params[9] = 0.5
+glide.run(stereo(0.2, count=16384))
+glide.params[11] = 0.01
+glide.run(stereo(0.2, count=16384))
+glide.params[11] = 0.0
+glide.run(stereo(-0.2, count=16384))
+glide.params[11] = 0.01
+early_glide = glide.run(stereo(-0.2, count=8192))[::2]
+late_glide = glide.run(stereo(-0.2, count=65536))[::2]
+assert early_glide[2000] > 0 and late_glide[-1] < 0, \
+    "Gliss must transition gradually from the previous capture to the new one"
+checks.append("Gliss morphs over time between successive captures")
+
+glide.params[9] = 0.0
+glide_out = glide.run(stereo(-0.2, count=8192))[::2]
+assert abs(glide_out[-1] + 0.2) < 0.01, "Turning Gliss off must not add the old capture"
+checks.append("Disabling Gliss finishes the transition without adding the old capture")
+
 layer = Instance()
 layer.params[5] = 0.0
 layer.params[6] = 0.5
@@ -265,8 +605,42 @@ layer.params[11] = 0.0
 layer.run(stereo(-0.25))
 layer.params[11] = 0.01
 layer_out = layer.run(stereo(-0.25))
-assert layer_out[-2] > 0
-checks.append("Maximum Latch Speed retains the previous captured layer")
+assert abs(layer_out[-2]) < 0.01
+checks.append("Maximum Latch Speed adds the previous capture to the new one")
+
+layer_half = Instance()
+layer_half.params[5] = 0.0
+layer_half.params[8] = 0.0
+layer_half.run(stereo(0.2))
+layer_half.params[11] = 0.01
+layer_half.run(stereo(0.2))
+layer_half.params[11] = 0.0
+layer_half.run(stereo(0.1, count=16384))
+layer_half.params[8] = 0.5
+layer_half.params[11] = 0.01
+layer_half.run(stereo(0.1))
+layer_half.params[8] = 0.0
+half_output = layer_half.run(stereo(0.1, count=16384))
+assert abs(half_output[-2] - 0.2) < 0.01, \
+    "Layer level must reflect the Speed setting at capture"
+checks.append("Latch retains the previous layer at the capture-time Speed level")
+
+layer_gliss = Instance()
+layer_gliss.params[5] = 0.0
+layer_gliss.params[8] = 0.5
+layer_gliss.params[9] = 0.5
+layer_gliss.run(stereo(0.2))
+layer_gliss.params[11] = 0.01
+layer_gliss.run(stereo(0.2))
+layer_gliss.params[11] = 0.0
+layer_gliss.run(stereo(0.1, count=16384))
+layer_gliss.params[11] = 0.01
+gliss_layered = layer_gliss.run(stereo(0.1, count=65536))
+assert abs(gliss_layered[-2] - 0.2) < 0.02
+layer_gliss.params[9] = 0.0
+layered = layer_gliss.run(stereo(0.1, count=65536))
+assert abs(layered[-2] - 0.2) < 0.01, "Gliss must not discard the selected Latch layer"
+checks.append("Latch layering is retained when Gliss is used")
 
 levels = Instance()
 levels.params[5] = 0.25
@@ -276,6 +650,14 @@ level_out = levels.run(stereo(0.40))
 assert abs(level_out[0] - 0.40 * 0.50) < 1e-5
 assert abs(level_out[1] - 0.40 * 0.50) < 1e-5
 checks.append("Dry and Effect level knobs scale independently")
+
+levels.params[8] = 0.0
+levels.run(stereo(0.2))
+levels.params[11] = 0.01
+levels.run(stereo(0.2, count=16384))
+mixed = levels.run(stereo(0.0, left=0.1, right=-0.1, count=8192))
+assert abs(mixed[-2] - 0.15) < 0.01 and abs(mixed[-1] - 0.05) < 0.01
+checks.append("Dry stereo and retained mono levels remain independent while frozen")
 
 print(json.dumps({
     "state_bytes": lib.frost_state_bytes(),
