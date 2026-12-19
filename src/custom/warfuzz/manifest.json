@@ -11,6 +11,7 @@
   "params": [
     {"name": "Fuzz", "type": "knob", "max": 100, "default": 55, "comment": "Gain from gritty drive to heavy saturated fuzz."},
     {"name": "Tone", "type": "knob", "max": 100, "default": 50, "comment": "Sweeps from dark and bass-heavy to bright and scooped."},
-    {"name": "Level", "type": "knob", "max": 100, "default": 25, "comment": "Tapered output level after distortion, before the limiter."}
+    {"name": "Level", "type": "knob", "max": 100, "default": 25, "comment": "Tapered fuzz level after distortion, before the mix and limiter."},
+    {"name": "Mix", "type": "knob", "max": 100, "default": 100, "comment": "Linear dry/wet blend; 0 is dry, 100 is fuzz only."}
   ]
 }

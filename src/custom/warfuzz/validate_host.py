@@ -19,8 +19,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 manifest = json.loads((HERE / "manifest.json").read_text())
 assert (manifest["gid"], manifest["fxid"]) == (1, 958)
-assert [p["name"] for p in manifest["params"]] == ["Fuzz", "Tone", "Level"]
-assert [p["default"] for p in manifest["params"]] == [55, 50, 25]
+assert [p["name"] for p in manifest["params"]] == ["Fuzz", "Tone", "Level", "Mix"]
+assert [p["default"] for p in manifest["params"]] == [55, 50, 25, 100]
 path = ROOT / "dist/WarFuzz.ZDL"
 package = path.read_bytes()
 assert package[60] == manifest["gid"]
@@ -48,7 +48,7 @@ for index, param in enumerate(manifest["params"], 2):
 pixels, _ = decode_picture(str(path))
 assert pixels == cover().pixels
 info = read_image_info(str(path))
-assert (info["width"], info["height"], info["count"]) == (128, 64, 3)
+assert (info["width"], info["height"], info["count"]) == (128, 64, 4)
 expected = Image.new("RGBA", (128, 64))
 expected.putdata([(0, 0, 0, 255) if bit else (255, 255, 255, 0)
                   for row in pixels for bit in row])
@@ -83,13 +83,13 @@ with tempfile.TemporaryDirectory() as tmp:
     lib.render.argtypes = [C.POINTER(C.c_size_t), fp, fp, C.c_uint]
 
     class Instance:
-        def __init__(self, values=(.55, .5, .25)):
+        def __init__(self, values=(.55, .5, .25), mix=1):
             self.size = lib.state_size()
             self.arena = (C.c_uint64 * ((self.size + 31) // 8 + 4))()
             C.memset(C.addressof(self.arena), 0xA5, C.sizeof(self.arena))
             self.base = C.addressof(self.arena) + 16
             self.desc = (C.c_size_t * 2)(self.base, self.base + self.size)
-            self.params = (C.c_float * 8)(1, 0, 0, 0, 0, *values)
+            self.params = (C.c_float * 9)(1, 0, 0, 0, 0, *values, mix)
             self.src, self.dst = C.c_uint(123), C.c_uint(0)
             self.dstptr = C.pointer(self.dst)
             self.ctx = (C.c_size_t * 13)()
@@ -132,6 +132,30 @@ with tempfile.TemporaryDirectory() as tmp:
     b = Instance((.5, .5, .4)).run(source)
     assert max(abs(4 * x - y) for x, y in zip(a, b)) < 1e-6
     assert max(map(abs, b[1::2])) == 0
+    stereo = [v for i in range(16384) for v in
+              (.12 * math.sin(2 * math.pi * 220 * i / 44100),
+               .08 * math.sin(2 * math.pi * 330 * i / 44100))]
+    dry = Instance((.5, .5, 0), 0).run(stereo)
+    wet = Instance((.5, .5, .25), 1).run(stereo)
+    half = Instance((.5, .5, .25), .5).run(stereo)
+    assert max(abs(x - y) for x, y in zip(stereo, dry)) < 1e-6
+    assert max(abs(m - .5 * (d + w)) for m, d, w in zip(half, dry, wet)) < 1e-6
+    muted_wet = Instance((.5, .5, 0), .5).run(stereo)
+    assert max(abs(x * .5 - y) for x, y in zip(stereo, muted_wet)) < 1e-6
+    changing = Instance((.5, .5, .25), 1)
+    changing.run(stereo)
+    changing.params[8] = 0
+    changed = changing.run(stereo * 2)
+    assert max(abs(x - y) for x, y in zip(stereo[-2048:], changed[-2048:])) < 1e-6
+    changing.params[8] = 1
+    changed = changing.run(stereo * 2)
+    continuous_wet = Instance((.5, .5, .25), 1).run(stereo * 5)
+    assert max(abs(x - y) for x, y in zip(continuous_wet[-2048:], changed[-2048:])) < 1e-6
+    hot_dry = Instance((1, 1, 1), 0).run(signal(amp=4))
+    assert .5 < max(map(abs, hot_dry)) <= .940001
+    hot_mix = Instance((1, 1, 1), .5).run(signal(amp=4))
+    assert .5 < max(map(abs, hot_mix)) <= .940001
+    assert all(math.isfinite(x) for x in hot_mix)
     hot = Instance((1, 1, 1)).run(signal(amp=4))
     assert .5 < max(map(abs, hot)) <= .940001
     assert all(math.isfinite(x) for x in hot)

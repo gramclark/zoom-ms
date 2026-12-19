@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include "zoom_params.h"
 
-#define MAGIC 0x57465a31u
+#define MAGIC 0x57465a32u
 #define CEILING 0.94f
 
 typedef struct {
@@ -11,7 +11,7 @@ typedef struct {
 
 typedef struct {
     unsigned magic;
-    float fuzz, tone, level, limiter;
+    float fuzz, tone, level, mix, limiter;
     Channel ch[2];
 } WarState;
 
@@ -66,7 +66,7 @@ void Fx_DLY_WarFuzz(uintptr_t *ctx)
     float *p = (float *)ctx[1], *fx = (float *)ctx[5];
     uintptr_t *desc = (uintptr_t *)ctx[3], base, end;
     unsigned *src = (unsigned *)ctx[12], *dst = *(unsigned **)ctx[11];
-    float fuzz, tone, level;
+    float fuzz, tone, level, mix;
     WarState *s;
     unsigned i, ch;
     *dst = *src;
@@ -79,9 +79,10 @@ void Fx_DLY_WarFuzz(uintptr_t *ctx)
     fuzz = zoom_param_norm01(p[5], 0.55f);
     tone = zoom_param_norm01(p[6], 0.50f);
     level = zoom_param_norm01(p[7], 0.25f);
+    mix = zoom_param_norm01(p[8], 1.0f);
     if (s->magic != MAGIC) {
         s->magic = MAGIC;
-        s->fuzz = fuzz; s->tone = tone; s->level = level;
+        s->fuzz = fuzz; s->tone = tone; s->level = level; s->mix = mix;
         s->limiter = 1.0f;
         for (ch = 0; ch < 2; ++ch) {
             s->ch[ch].bass = 0.0f; s->ch[ch].tone = 0.0f;
@@ -89,13 +90,20 @@ void Fx_DLY_WarFuzz(uintptr_t *ctx)
         }
     }
     for (i = 0; i < 8u; ++i) {
-        float left, right, peak, other, required, gain;
+        float left, right, dry_l, dry_r, peak, other, required, gain;
         s->fuzz += 0.002f * (fuzz - s->fuzz);
         s->tone += 0.002f * (tone - s->tone);
         s->level += 0.002f * (level - s->level);
+        s->mix += 0.002f * (mix - s->mix);
+        if (s->mix - mix < 0.00005f && mix - s->mix < 0.00005f)
+            s->mix = mix;
         gain = 2.0f * s->level * s->level;
-        left = process_channel(&s->ch[0], fx[i], s->fuzz, s->tone) * gain;
-        right = process_channel(&s->ch[1], fx[i + 8u], s->fuzz, s->tone) * gain;
+        dry_l = bound(fx[i], 4.0f);
+        dry_r = bound(fx[i + 8u], 4.0f);
+        left = process_channel(&s->ch[0], dry_l, s->fuzz, s->tone) * gain;
+        right = process_channel(&s->ch[1], dry_r, s->fuzz, s->tone) * gain;
+        left = left * s->mix + dry_l * (1.0f - s->mix);
+        right = right * s->mix + dry_r * (1.0f - s->mix);
         peak = left < 0.0f ? -left : left;
         other = right < 0.0f ? -right : right;
         if (other > peak) peak = other;

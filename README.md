@@ -238,8 +238,8 @@ operation also require pedal testing.
 # War Fuzz
 
 `dist/WarFuzz.ZDL` is an original stereo fuzz inspired by the broad gain and
-tone range of Fuzz War, not a circuit model. It has Fuzz, Tone and tapered
-Level controls and a linked output limiter. See
+tone range of Fuzz War, not a circuit model. It has Fuzz, Tone, tapered
+Level and dry/wet Mix controls and a linked output limiter. See
 [`src/custom/warfuzz/README.md`](src/custom/warfuzz/README.md) for build,
 installation, ID and safety notes. Hardware operation and sonic fidelity
 remain unverified.
