@@ -11,7 +11,8 @@
   "params": [
     {"name": "Ctrl", "type": "knob", "max": 100, "default": 50, "comment": "Fuzz intensity and brightness."},
     {"name": "Tone", "type": "knob", "max": 100, "default": 50, "comment": "Output brightness."},
-    {"name": "Level", "type": "knob", "max": 100, "default": 30, "comment": "Tapered post-fuzz output level."}
+    {"name": "Level", "type": "knob", "max": 100, "default": 30, "comment": "Tapered post-fuzz wet level."},
+    {"name": "Mix", "type": "knob", "max": 100, "default": 100, "comment": "Linear dry/wet blend; Level affects only the wet path."}
   ],
   "audio_nop": false
 }

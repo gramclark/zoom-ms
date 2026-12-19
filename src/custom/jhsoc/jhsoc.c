@@ -59,7 +59,7 @@ void Fx_DRV_JHSOC(uintptr_t *ctx)
     unsigned *magic_dst = *(unsigned **)ctx[11];
     uintptr_t base, end;
     JhsState *s;
-    float ctrl, tone, level;
+    float ctrl, tone, level, mix;
     unsigned i, channel;
     *magic_dst = *magic_src;
     if (!desc) return;
@@ -84,8 +84,12 @@ void Fx_DRV_JHSOC(uintptr_t *ctx)
     tone = zoom_param_norm01(params[6], 0.5f);
     level = zoom_param_norm01(params[7], 0.3f);
     level = 2.0f * level * level;
+    mix = zoom_param_norm01(params[8], 1.0f);
     for (i = 0; i < 8u; ++i) {
-        fx[i] = process(&s->ch[0], fx[i], ctrl, tone, level);
-        fx[i + 8u] = process(&s->ch[1], fx[i + 8u], ctrl, tone, level);
+        float left = fx[i], right = fx[i + 8u];
+        float wet_l = process(&s->ch[0], left, ctrl, tone, level);
+        float wet_r = process(&s->ch[1], right, ctrl, tone, level);
+        fx[i] = bound((1.0f - mix) * bound(left, CEILING) + mix * wet_l, CEILING);
+        fx[i + 8u] = bound((1.0f - mix) * bound(right, CEILING) + mix * wet_r, CEILING);
     }
 }

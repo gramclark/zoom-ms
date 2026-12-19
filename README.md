@@ -3,7 +3,7 @@
 # JHS OC
 
 `dist/JHSOC.ZDL` is an original Hyperion-inspired gated stereo fuzz with
-`Ctrl`, `Tone`, and tapered `Level` controls. See
+`Ctrl`, `Tone`, tapered wet `Level`, and dry/wet `Mix` controls. See
 [JHS OC notes](src/custom/jhsoc/README.md) for installation, ID, safety, and
 hardware limitations.
 

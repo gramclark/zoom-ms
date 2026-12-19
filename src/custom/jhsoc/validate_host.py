@@ -18,7 +18,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 m = json.loads((HERE / "manifest.json").read_text())
 assert (m["gid"], m["fxid"]) == (3, 961)
-assert [p["name"] for p in m["params"]] == ["Ctrl", "Tone", "Level"]
+assert [p["name"] for p in m["params"]] == ["Ctrl", "Tone", "Level", "Mix"]
+assert [p["default"] for p in m["params"]] == [50, 50, 30, 100]
 zdl = ROOT / "dist/JHSOC.ZDL"
 package = zdl.read_bytes()
 parsed = Zdl.load(zdl)
@@ -41,7 +42,7 @@ for other in (ROOT / "dist").glob("*.ZDL"):
 pixels, _ = decode_picture(str(zdl))
 assert pixels == cover().pixels
 info = read_image_info(str(zdl))
-assert info and (info["width"], info["height"], info["count"]) == (128, 64, 3)
+assert info and (info["width"], info["height"], info["count"]) == (128, 64, 4)
 for _, x, y in info["knobs"]:
     assert not any(pixels[row][col] for row in range(y, min(y + 15, 64))
                    for col in range(x, min(x + 20, 128)))
@@ -61,6 +62,10 @@ with tempfile.TemporaryDirectory() as tmp:
     wrapper.write_text(
         '#include "' + str(HERE / "jhsoc.c") + '"\n'
         'unsigned state_size(void) { return sizeof(JhsState); }\n'
+        'void legacy(const float *in, float *out, unsigned n) {\n'
+        ' Channel ch[2] = {{0}, {0}}; unsigned i;\n'
+        ' for(i=0;i<n;i++) {out[2*i]=process(&ch[0],in[2*i],.5f,.5f,.18f);'
+        'out[2*i+1]=process(&ch[1],in[2*i+1],.5f,.5f,.18f);} }\n'
         'void render(uintptr_t *ctx, const float *in, float *out, unsigned n) {\n'
         ' float b[16]; unsigned j,i; ctx[5]=(uintptr_t)b;\n'
         ' for(j=0;j<n;j+=8) { for(i=0;i<8;i++){b[i]=in[2*(j+i)];b[i+8]=in[2*(j+i)+1];}'
@@ -76,6 +81,7 @@ with tempfile.TemporaryDirectory() as tmp:
     lib.state_size.restype = C.c_uint
     lib.render.argtypes = [C.POINTER(C.c_size_t), C.POINTER(C.c_float),
                            C.POINTER(C.c_float), C.c_uint]
+    lib.legacy.argtypes = [C.POINTER(C.c_float), C.POINTER(C.c_float), C.c_uint]
 
     class Instance:
         def __init__(self):
@@ -84,7 +90,7 @@ with tempfile.TemporaryDirectory() as tmp:
             C.memset(C.addressof(self.arena), 0xA5, C.sizeof(self.arena))
             self.base = C.addressof(self.arena) + 16
             self.desc = (C.c_size_t * 2)(self.base, self.base + self.size)
-            self.params = (C.c_float * 8)(1, 0, 0, 0, 0, .5, .5, .3)
+            self.params = (C.c_float * 9)(1, 0, 0, 0, 0, .5, .5, .3, 1)
             self.src, self.dst = C.c_uint(123), C.c_uint(0)
             self.dstptr = C.pointer(self.dst)
             self.ctx = (C.c_size_t * 13)()
@@ -112,6 +118,24 @@ with tempfile.TemporaryDirectory() as tmp:
         return math.sqrt(sum(x * x for x in values) / len(values))
 
     source = signal(.08)
+    dry, half, wet = Instance(), Instance(), Instance()
+    dry.params[8], half.params[8] = 0, .5
+    dry_out, half_out, wet_out = dry.run(source), half.run(source), wet.run(source)
+    assert max(abs(a - b) for a, b in zip(source, dry_out)) < 1e-6
+    assert max(abs(m - .5 * (d + w))
+               for d, m, w in zip(dry_out, half_out, wet_out)) < 1e-6
+    legacy_input = (C.c_float * len(source))(*source)
+    legacy_out = (C.c_float * len(source))()
+    lib.legacy(legacy_input, legacy_out, len(source) // 2)
+    assert max(abs(a - b) for a, b in zip(wet_out, legacy_out)) < 1e-6
+    dry.params[8] = 1
+    assert max(abs(a - b) for a, b in zip(dry.run(source), wet.run(source))) < 1e-6
+    dry_mute = Instance()
+    dry_mute.params[7], dry_mute.params[8] = 0, 0
+    assert max(abs(a - b) for a, b in zip(source, dry_mute.run(source))) < 1e-6
+    dry_hot = dry_mute.run([2, -2] * 16)
+    assert max(abs(x) for x in dry_hot) <= .940001
+    assert all(abs(abs(x) - .94) < 1e-6 for x in dry_hot)
     bypass = Instance()
     bypass.params[0] = 0
     assert max(abs(a - b) for a, b in zip(source, bypass.run(source))) < 1e-6
@@ -151,5 +175,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert .5 < max(map(abs, output)) <= .940001
     output = hot.run([float("nan"), float("inf")] * 1024)
     assert all(math.isfinite(x) and abs(x) <= .940001 for x in output)
+    for mix in (0, .5, 1):
+        hostile = Instance()
+        hostile.params[7], hostile.params[8] = 1, mix
+        output = hostile.run([float("nan"), float("inf"), -4, 4] * 512)
+        assert all(math.isfinite(x) and abs(x) <= .940001 for x in output)
     print(f"Host checks passed; state {lib.state_size()} bytes; "
           f"Ctrl RMS {rms(lo_out):.4f}/{rms(hi_out):.4f}; ZDL {len(package)} bytes")
