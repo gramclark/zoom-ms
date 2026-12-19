@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the original vinyl-style compressor."""
+"""Build Regular Bean Eater, the original vinyl-style compressor."""
 import sys
 from pathlib import Path
 
@@ -14,10 +14,9 @@ from zvis_build import build
 
 def cover():
     c = Canvas()
-    c.rect(1, 1, 126, 62)
-    c.draw_text("VULF-ISH", 39, 12)
-    c.draw_text("VINYL COMP", 35, 29)
-    c.draw_text("STEREO", 49, 45)
+    c.draw_text("REGULAR", 40, 8, scale=2)
+    c.draw_text("BEAN", 50, 26, scale=2)
+    c.draw_text("EATER", 47, 44, scale=2)
     return c
 
 

@@ -8,24 +8,47 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from PIL import Image
+from build import cover
+from decode_picture import decode_picture
+from lcd_geometry import PIXEL_ASPECT
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 manifest = json.loads((HERE / "manifest.json").read_text())
+assert manifest["effect_name"] == "Vulf" and manifest["display_name"] == "RBE"
+assert manifest["output_name"] == "RBE" and manifest["fxid"] == 950
 assert [p["name"] for p in manifest["params"]] == ["In", "Comp", "Wow", "LoFi", "Out", "Mix"]
 assert [p["default"] for p in manifest["params"]] == [50, 50, 15, 50, 50, 100]
 for other in (ROOT / "src/custom").glob("*/manifest.json"):
     if other != HERE / "manifest.json":
         assert json.loads(other.read_text())["fxid"] != manifest["fxid"], other
+zdl = ROOT / "dist/RBE.ZDL"
+assert not (ROOT / "dist/Vulf.ZDL").exists()
+assert not (ROOT / "dist/Vulf.png").exists()
 for other in ROOT.rglob("*.ZDL"):
-    if other.name != "Vulf.ZDL":
+    if other != zdl:
         assert struct.unpack_from("<H", other.read_bytes(), 64)[0] != manifest["fxid"], other
-package = (ROOT / "dist/Vulf.ZDL").read_bytes()
+package = zdl.read_bytes()
 assert struct.unpack_from("<H", package, 64)[0] == manifest["fxid"]
 descriptor = package.index(b"OnOff\0")
+assert package[descriptor + 0x30:descriptor + 0x3c].split(b"\0", 1)[0] == b"RBE"
+assert b"Dll_Vulf\0" in package and b"ZDL_DYN_Vulf.out\0" in package
 for index, param in enumerate(manifest["params"], 2):
     offset = descriptor + index * 0x30
     assert package[offset:offset + 8].split(b"\0", 1)[0].decode() == param["name"]
     assert struct.unpack_from("<II", package, offset + 12) == (param["max"], param["default"])
+pixels, _ = decode_picture(str(zdl))
+assert pixels == cover().pixels
+image = Image.new("RGBA", (128, 64))
+image.putdata([(0, 0, 0, 255) if bit else (255, 255, 255, 0)
+               for row in pixels for bit in row])
+height = min(96, round(64 * PIXEL_ASPECT))
+image = image.resize((128, height), Image.Resampling.NEAREST)
+expected = Image.new("RGBA", (128, 96), (255, 255, 255, 0))
+expected.paste(image, (0, (96 - height) // 2))
+actual = Image.open(zdl.with_suffix(".png")).convert("RGBA")
+assert actual.size == expected.size and actual.tobytes() == expected.tobytes()
 
 with tempfile.TemporaryDirectory() as tmp:
     directory = Path(tmp)
