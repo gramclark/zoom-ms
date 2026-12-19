@@ -36,12 +36,12 @@ assert b"Dll_PissFactory\0" in parsed.elf
 assert b"ZDL_DYN_PissFactory.out\0" in parsed.elf
 pixels, _ = decode_picture(str(zdl))
 assert pixels == cover().pixels
+source = Image.open(HERE / "cover.png")
+assert source.mode == "1" and source.size == (128, 64)
+assert pixels == [[int(not source.getpixel((x, y))) for x in range(128)]
+                  for y in range(64)]
 info = read_image_info(str(zdl))
 assert info and (info["width"], info["height"]) == (128, 64)
-for _, x, y in info["knobs"]:
-    assert not any(pixels[row][col]
-                   for row in range(y, min(y + 15, 64))
-                   for col in range(x, min(x + 20, 128)))
 image = Image.new("RGBA", (128, 64))
 image.putdata([(0, 0, 0, 255) if bit else (255, 255, 255, 0)
                for row in pixels for bit in row])

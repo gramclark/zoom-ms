@@ -37,9 +37,10 @@ adjusting it, particularly with low `Stab`; use hearing protection as appropriat
 Other effects after it and the pedal's physical output can exceed this digital
 sample bound.
 
-The original cover art is also rendered into `dist/PissFact.png` for Zoom
-Effect Manager. The cover leaves the pedal's knob boxes clear; this does not
-establish the cause of the reported display issue, which remains unverified.
+The supplied 128×64 monochrome cover art is reproduced pixel-for-pixel in the
+effect and rendered into `dist/PissFact.png` for Zoom Effect Manager. The
+pedal's knob boxes overlay portions of the image in edit mode. The cause of the
+previously reported display issue remains unverified.
 Back up patches and effects before installing
 `dist/PissFact.ZDL`. Keep the same-named PNG beside the ZDL. The eight-character
 basename avoids a reported MS-70CDR filename truncation and collision hazard;
@@ -58,8 +59,8 @@ python3 src/custom/pissfactory/validate_host.py
 
 The linker declares a DSP cost of 31.0, shared with the existing custom build
 pipeline; this is an estimate, not a measurement of this effect. The target
-build uses 52 bytes of instance state, 4,416 bytes of audio code and 8,840
-bytes of loadable code/data (11,290 bytes in the ZDL). This revision has **not**
+build uses 52 bytes of instance state, 4,416 bytes of audio code and 8,784
+bytes of loadable code/data (11,234 bytes in the ZDL). This revision has **not**
 been tested on pedal hardware, so loading, bypass, resource use, control
 mapping, sound, and stability on the device are unverified. If it does not
 load or the pedal becomes unresponsive, restart and restore the backed-up setup.
