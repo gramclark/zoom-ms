@@ -46,10 +46,11 @@ sample bound.
 
 The supplied 128×64 monochrome cover art is reproduced pixel-for-pixel in the
 effect and rendered into `dist/PissFact.png` for Zoom Effect Manager. The
-settings-page name is `PissFctry`; the pedal's knob boxes still overlay portions
-of the image. Hiding them with the available firmware-specific runtime method
-is experimental and has not been verified for this effect. The cause of the
-previously reported display issue remains unverified.
+settings-page name is `PissFctry`. On recognized MS-70CDR 2.10 firmware the
+effect uses Pump It's firmware-guarded method to hide the knob boxes; on
+unrecognized firmware they remain visible. This method has not been tested
+with Piss Factory on a pedal, including whether editing remains usable. The
+cause of the previously reported display issue remains unverified.
 Back up patches and effects before installing
 `dist/PissFact.ZDL`. Keep the same-named PNG beside the ZDL. The eight-character
 basename avoids a reported MS-70CDR filename truncation and collision hazard;
@@ -68,8 +69,8 @@ python3 src/custom/pissfactory/validate_host.py
 
 The linker declares a DSP cost of 31.0, shared with the existing custom build
 pipeline; this is an estimate, not a measurement of this effect. The target
-build uses 52 bytes of instance state, 5,056 bytes of audio code and 10,608
-bytes of loadable code/data (13,186 bytes in the ZDL). This revision has **not**
+build uses 56 bytes of instance state, 5,696 bytes of audio code and 11,248
+bytes of loadable code/data (13,850 bytes in the ZDL). This revision has **not**
 been tested on pedal hardware, so loading, bypass, resource use, control
 mapping, sound, and stability on the device are unverified. If it does not
 load or the pedal becomes unresponsive, restart and restore the backed-up setup.

@@ -67,6 +67,9 @@ with tempfile.TemporaryDirectory() as temporary:
     wrapper = directory / "host.c"
     wrapper.write_text(
         '#include "' + str(HERE / "pissfactory.c") + '"\n'
+        'unsigned int _Fx_DLY_PissFactory_Info[24] = {[3]=128u,[4]=64u};\n'
+        'void try_box(unsigned ok, unsigned *info) { zv_hide_knob_boxes_if_ok(ok, info); }\n'
+        'void clear_box(unsigned *info) { zv_clear_knob_box(info); }\n'
         'unsigned state_size(void) { return sizeof(PissState); }\n'
         'void render(uintptr_t *ctx, const float *in, float *out, unsigned n) {\n'
         ' float b[16]; unsigned j,i; ctx[5]=(uintptr_t)b;\n'
@@ -77,12 +80,26 @@ with tempfile.TemporaryDirectory() as temporary:
     )
     library = directory / "host.so"
     subprocess.run([
-        "cc", "-O2", "-ffp-contract=off", "-Wno-unknown-pragmas",
+        "cc", "-O2", "-ffp-contract=off", "-Wno-unknown-pragmas", "-DZV_HOST",
         "-shared", "-fPIC", "-I", str(ROOT / "src/airwindows/common"),
+        "-I", str(ROOT / "src/custom/common"),
         str(wrapper), "-o", str(library)
     ], check=True)
     lib = C.CDLL(str(library))
     lib.state_size.restype = C.c_uint
+    lib.try_box.argtypes = [C.c_uint, C.POINTER(C.c_uint)]
+    lib.clear_box.argtypes = [C.POINTER(C.c_uint)]
+    info = (C.c_uint * 24)()
+    info[12], info[16], info[20] = 1, 2, 3
+    lib.try_box(0, info)
+    lib.try_box(1, info)
+    assert (info[12], info[16], info[20]) == (1, 2, 3)
+    box = (C.c_uint * 6)(20, 15, 11, 0, 2, 0)
+    lib.clear_box(box)
+    assert list(box) == [0, 0, 11, 0, 2, 0]
+    other = (C.c_uint * 6)(20, 14, 11, 0, 2, 0)
+    lib.clear_box(other)
+    assert list(other) == [20, 14, 11, 0, 2, 0]
     lib.render.argtypes = [C.POINTER(C.c_size_t), C.POINTER(C.c_float),
                            C.POINTER(C.c_float), C.c_uint]
 

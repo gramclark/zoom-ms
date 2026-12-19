@@ -1,16 +1,19 @@
 /* Original gated fuzz approximation; 44.1 kHz, stereo processing. */
 #include <stdint.h>
 #include "zoom_params.h"
+#include "zvis.h"
 
-#define MAGIC 0x50465331u
+#define MAGIC 0x50465332u
 #define CEILING 0.94f
+
+extern unsigned int _Fx_DLY_PissFactory_Info[];
 
 typedef struct {
     float input_lp, env, gate, dc_in, dc_out;
 } Channel;
 
 typedef struct {
-    unsigned magic;
+    unsigned magic, ui_ok;
     Channel ch[2];
     float phase, limit_gain;
 } PissState;
@@ -73,7 +76,6 @@ void Fx_DLY_PissFactory(uintptr_t *ctx)
     float gate, comp, drive, stab, level, dry, piss, threshold, gain, bass, depth, step;
     unsigned fat, i, channel;
     *magic_dst = *magic_src;
-    if (params[0] < 0.5f) return;
     if (!desc) return;
     base = desc[0]; end = desc[1];
     if (!base || end <= base) return;
@@ -91,7 +93,11 @@ void Fx_DLY_PissFactory(uintptr_t *ctx)
         }
         s->phase = 0.0f;
         s->limit_gain = 1.0f;
+        s->ui_ok = _Fx_DLY_PissFactory_Info[3] == 128u &&
+                   _Fx_DLY_PissFactory_Info[4] == 64u && zv_fw_ok();
     }
+    zv_hide_knob_boxes_if_ok(s->ui_ok, _Fx_DLY_PissFactory_Info);
+    if (params[0] < 0.5f) return;
 
     gate = zoom_param_norm01(params[5], 0.2f);
     comp = zoom_param_norm01(params[6], 0.5f);

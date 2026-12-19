@@ -213,17 +213,29 @@ static inline int zv_service(ZvState *z, unsigned *info, int visible)
  * 20 x 15. Setting w = h = 0 leaves the firmware nothing to draw, while the
  * parameter count and the knob pages stay as they are. Only on the qualified
  * firmware, only if the record holds the expected 20 x 15. Experimental. */
-ZV_INLINE(zv_hide_knob_boxes)
-static inline void zv_hide_knob_boxes(const ZvState *z, const unsigned *info)
+ZV_INLINE(zv_clear_knob_box)
+static inline void zv_clear_knob_box(volatile unsigned *ki)
+{
+    if (ki[0] == 20u && ki[1] == 15u) { ki[0] = 0u; ki[1] = 0u; }
+}
+
+ZV_INLINE(zv_hide_knob_boxes_if_ok)
+static inline void zv_hide_knob_boxes_if_ok(unsigned ok, const unsigned *info)
 {
     unsigned i;
-    if (!z->ok) return;
+    if (!ok) return;
     for (i = 0; i < 3u; ++i) {
         unsigned a = info[9u + 4u * i + 3u];
         volatile unsigned *ki = (volatile unsigned *)(uintptr_t)a;
         if (!a || !(zv_in_ram(a) || (a >= 0x80000000u && a < 0x80100000u)) || (a & 3u)) continue;
-        if (ki[0] == 20u && ki[1] == 15u) { ki[0] = 0u; ki[1] = 0u; }
+        zv_clear_knob_box(ki);
     }
+}
+
+ZV_INLINE(zv_hide_knob_boxes)
+static inline void zv_hide_knob_boxes(const ZvState *z, const unsigned *info)
+{
+    zv_hide_knob_boxes_if_ok(z->ok, info);
 }
 
 /* Fast-attack / slow-release level follower on |x|; coefficients per sample. */
