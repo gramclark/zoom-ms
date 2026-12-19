@@ -207,31 +207,50 @@ static inline int zv_service(ZvState *z, unsigned *info, int visible)
     return 0;
 }
 
-/* Each imageInfo coordinate block (words 9 + 4i) points at the knob graphic's
- * {w, h, frames, ?, style, sprite} record. Zeroing only its dimensions hides
- * the overlay without changing the parameter count or edit handlers. */
+/* Each imageInfo coordinate block points at a knob record. Clear only its
+ * dimensions, preserving the parameter count and edit handlers. */
+ZV_INLINE(zv_clear_knob_box)
+static inline void zv_clear_knob_box(volatile unsigned *ki)
+{
+    if (ki[0] == 20u && ki[1] == 15u) { ki[0] = 0u; ki[1] = 0u; }
+}
+
+ZV_INLINE(zv_hide_one_knob_box)
+static inline void zv_hide_one_knob_box(uintptr_t a)
+{
+    volatile unsigned *ki = (volatile unsigned *)a;
+#ifdef ZV_HOST
+    if (!a || (a & 3u)) return;
+#else
+    if (!a || !(zv_in_ram((unsigned)a) ||
+                (a >= 0x80000000u && a < 0x80100000u)) || (a & 3u)) return;
+#endif
+    zv_clear_knob_box(ki);
+}
+
+ZV_INLINE(zv_hide_knob_boxes_if_ok)
+static inline void zv_hide_knob_boxes_if_ok(unsigned ok, const unsigned *info)
+{
+    unsigned i;
+    if (!ok) return;
+    for (i = 0; i < 3u; ++i) {
+        zv_hide_one_knob_box((uintptr_t)info[9u + 4u * i + 3u]);
+    }
+}
+
 ZV_INLINE(zv_hide_knob_boxes_if_supported)
 static inline void zv_hide_knob_boxes_if_supported(int supported, const uintptr_t *info)
 {
     unsigned i;
     if (!supported) return;
-    for (i = 0; i < 3u; ++i) {
-        uintptr_t a = info[9u + 4u * i + 3u];
-        volatile unsigned *ki = (volatile unsigned *)a;
-#ifdef ZV_HOST
-        if (!a || (a & 3u)) continue;
-#else
-        if (!a || !(zv_in_ram((unsigned)a) ||
-                    (a >= 0x80000000u && a < 0x80100000u)) || (a & 3u)) continue;
-#endif
-        if (ki[0] == 20u && ki[1] == 15u) { ki[0] = 0u; ki[1] = 0u; }
-    }
+    for (i = 0; i < 3u; ++i)
+        zv_hide_one_knob_box(info[9u + 4u * i + 3u]);
 }
 
 ZV_INLINE(zv_hide_knob_boxes)
 static inline void zv_hide_knob_boxes(const ZvState *z, const unsigned *info)
 {
-    zv_hide_knob_boxes_if_supported(z->ok, (const uintptr_t *)info);
+    zv_hide_knob_boxes_if_ok(z->ok, info);
 }
 
 /* Fast-attack / slow-release level follower on |x|; coefficients per sample. */
