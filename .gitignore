@@ -2,4 +2,5 @@
 src/custom/sidecmp/*.obj
 src/custom/sidecmp/compiler.opt
 src/custom/sidecmp/linker.cmd
+src/custom/warfuzz/*.obj
 build/sidecmp-validation/

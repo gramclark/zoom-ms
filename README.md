@@ -235,6 +235,15 @@ installing both with the same FXID. Back up pedal patches first; saved-patch
 compatibility after replacement requires pedal testing. DSP cost, sound, and
 operation also require pedal testing.
 
+# War Fuzz
+
+`dist/WarFuzz.ZDL` is an original stereo fuzz inspired by the broad gain and
+tone range of Fuzz War, not a circuit model. It has Fuzz, Tone and tapered
+Level controls and a linked output limiter. See
+[`src/custom/warfuzz/README.md`](src/custom/warfuzz/README.md) for build,
+installation, ID and safety notes. Hardware operation and sonic fidelity
+remain unverified.
+
 ## Credits
 
 - [themanro/ZoomMultistompZDL](https://github.com/themanro/ZoomMultistompZDL) — upstream project and code/toolchain source, multistomp modding kingpin.
