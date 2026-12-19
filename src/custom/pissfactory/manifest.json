@@ -1,7 +1,7 @@
 {
   "effect_name": "PissFactory",
   "output_name": "PissFact",
-  "display_name": "Piss Factory",
+  "display_name": "PissFctry",
   "comment": "Original digital gated fuzz with normal and fat voicings, controllable instability, and bounded output. Not a circuit emulation.",
   "audio_func_name": "Fx_DLY_PissFactory",
   "gid": 1,

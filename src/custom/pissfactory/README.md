@@ -46,12 +46,14 @@ sample bound.
 
 The supplied 128×64 monochrome cover art is reproduced pixel-for-pixel in the
 effect and rendered into `dist/PissFact.png` for Zoom Effect Manager. The
-pedal's knob boxes overlay portions of the image in edit mode. The cause of the
+settings-page name is `PissFctry`; the pedal's knob boxes still overlay portions
+of the image. Hiding them with the available firmware-specific runtime method
+is experimental and has not been verified for this effect. The cause of the
 previously reported display issue remains unverified.
 Back up patches and effects before installing
 `dist/PissFact.ZDL`. Keep the same-named PNG beside the ZDL. The eight-character
 basename avoids a reported MS-70CDR filename truncation and collision hazard;
-the internal identity and 12-byte `Piss Factory` display label are unchanged.
+the internal effect identity is unchanged.
 Do not install both this and the earlier `PissFactory.ZDL`: they are the same
 effect identity. Effect ID 949 does not collide with the three effects
 in this repository (470, 947, 948); collisions with stock or third-party

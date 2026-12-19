@@ -32,10 +32,12 @@ parsed = Zdl.load(zdl)
 assert len(parsed.elf) == struct.unpack_from("<I", package, 16)[0]
 assert 76 + len(parsed.elf) == len(package)
 assert struct.unpack_from("<H", package, 64)[0] == manifest["fxid"]
-assert b"Piss Factory" in parsed.elf
+assert manifest["display_name"] == "PissFctry"
 assert b"Dll_PissFactory\0" in parsed.elf
 assert b"ZDL_DYN_PissFactory.out\0" in parsed.elf
 descriptor = parsed.elf.index(b"OnOff\0")
+name_field = parsed.elf[descriptor + 0x30:descriptor + 0x3c]
+assert name_field == b"PissFctry\0\0\0"
 for index, param in enumerate(manifest["params"], start=2):
     offset = descriptor + index * 0x30
     assert parsed.elf[offset:offset + 8].split(b"\0", 1)[0].decode() == param["name"]
