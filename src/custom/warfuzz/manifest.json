@@ -1,0 +1,16 @@
+{
+  "effect_name": "WarFuzz",
+  "display_name": "War Fuzz",
+  "comment": "Original stereo fuzz inspired by the broad controls and character of Fuzz War; not a circuit model.",
+  "audio_func_name": "Fx_DLY_WarFuzz",
+  "gid": 1,
+  "fxid": 958,
+  "fxid_version": "0.01",
+  "flags_byte": 1,
+  "materialize_init": true,
+  "params": [
+    {"name": "Fuzz", "type": "knob", "max": 100, "default": 55, "comment": "Gain from gritty drive to heavy saturated fuzz."},
+    {"name": "Tone", "type": "knob", "max": 100, "default": 50, "comment": "Sweeps from dark and bass-heavy to bright and scooped."},
+    {"name": "Level", "type": "knob", "max": 100, "default": 25, "comment": "Tapered output level after distortion, before the limiter."}
+  ]
+}
