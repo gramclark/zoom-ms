@@ -26,9 +26,9 @@ assert all(len(param["name"]) <= 5 for param in manifest["params"])
 assert manifest["params"][2]["max"] == 100
 assert manifest["params"][5]["max"] == 5
 assert [p["default"] for p in manifest["params"]] == [50, 20, 50, 50, 4, 0, 50, 50, 35]
-assert manifest["params"][4]["max"] == 6
+assert manifest["params"][4]["max"] == 7
 assert manifest["params"][4]["labels"] == [
-    "Opt", "FET", "VMu", "VCA", "Nev", "SPVin", "Soul2"
+    "Opt", "FET", "VMu", "VCA", "Nev", "SPVin", "Soul2", "Vulf"
 ]
 assert manifest["params"][5]["labels"] == ["Sum", "Par", "CmpL", "0Sum", "0Par", "0Left"]
 checks = ["selection art uses the full 128x64 cover area"]
@@ -247,7 +247,7 @@ assert recovered > ducked * 4.0, (ducked, recovered)
 assert lib.sidecmp_gr_meter(pump.ctx) > 0.0
 checks.append("24 dB makeup supports strong kick-triggered pumping and GR metering")
 
-for model in range(7):
+for model in range(8):
     hard_duck = Instance()
     hard_duck.params[5] = 0.0
     hard_duck.params[6] = 1.0
@@ -257,7 +257,7 @@ for model in range(7):
     hard_duck_out = hard_duck.run(stereo(program, key_loud))
     assert max(abs(hard_duck_out[2 * i])
                for i in range(frames - 1024, frames)) == 0.0, model
-checks.append("maximum Ratio reaches exact silence for all seven models above twice Threshold")
+checks.append("maximum Ratio reaches exact silence for all eight models above twice Threshold")
 
 near_max = Instance()
 near_max.params[5] = 0.0
@@ -360,6 +360,21 @@ assert max(abs(div0_left_out[2 * i]) for i in range(frames - 512, frames)) < 1e-
 assert all(div0_left_out[2 * i + 1] == 0.0 for i in range(frames))
 checks.append("0Left keys Fx L from changing Dry R, ignores Fx R and Dry L, and silences R")
 
+vulf_keyed = Instance()
+vulf_keyed.params[5] = 0.1
+vulf_keyed.params[6] = 0.6
+vulf_keyed.params[9] = 0.07
+vulf_keyed.params[10] = 0.05
+vulf_input = [0.25 * math.sin(2 * math.pi * 440 * i / 44100) for i in range(frames)]
+vulf_output = vulf_keyed.run(
+    stereo(vulf_input, [0.7] * frames),
+    stereo([0.6] * frames, [0.0] * half + [0.8] * half))
+early = sum(abs(vulf_output[2 * i]) for i in range(half - 1024, half))
+late = sum(abs(vulf_output[2 * i]) for i in range(frames - 1024, frames))
+assert late < early * 0.65, (early, late)
+assert all(vulf_output[2 * i + 1] == 0.0 for i in range(frames))
+checks.append("Vulf voice responds to Div0 Dry R while preserving 0Left routing")
+
 limited = Instance()
 limited.params[5] = 1.0
 limited.params[6] = 0.0
@@ -373,7 +388,7 @@ assert 0.0 < lib.sidecmp_limiter_gain(limited.ctx) < 0.1
 checks.append("linked output limiter keeps maximum makeup/levels below digital full scale")
 
 model_levels = []
-for model in range(7):
+for model in range(8):
     instance = Instance()
     instance.params[5] = 0.58
     instance.params[6] = 0.60
@@ -385,11 +400,11 @@ for model in range(7):
 assert all(0.0 < level < 0.4 for level in model_levels), model_levels
 assert max(model_levels) - min(model_levels) > 0.0001, model_levels
 labels = []
-for value in range(7):
+for value in range(8):
     label_buffer = C.create_string_buffer(8)
     length = lib.sidecmp_model_label(value, label_buffer)
     labels.append(label_buffer.value[:length].decode("ascii"))
-assert labels == ["Opt", "FET", "VMu", "VCA", "Nev", "SPVin", "Soul2"], labels
+assert labels == ["Opt", "FET", "VMu", "VCA", "Nev", "SPVin", "Soul2", "Vulf"], labels
 output_labels = []
 for value in range(6):
     label_buffer = C.create_string_buffer(8)
@@ -397,7 +412,7 @@ for value in range(6):
     output_labels.append(label_buffer.value[:length].decode("ascii"))
 assert output_labels == ["Sum", "Par", "CmpL", "0Sum", "0Par", "0Left"], output_labels
 assert [lib.sidecmp_output_from_knob(value * 0.01) for value in range(6)] == list(range(6))
-assert [lib.sidecmp_model_from_knob(value * 0.01) for value in range(7)] == list(range(7))
+assert [lib.sidecmp_model_from_knob(value * 0.01) for value in range(8)] == list(range(8))
 assert lib.sidecmp_model_from_knob(manifest["params"][4]["default"] * 0.01) == 4
 assert all(abs(actual - expected) < 1e-7 for actual, expected in zip(
     (lib.sidecmp_nano_attack_seconds(value) for value in (0.2, 0.5, 0.8)),
@@ -419,7 +434,7 @@ checks.append("Soul2 has a stronger nonlinear color stage than the clean VCA mod
 assert abs(lib.sidecmp_noise_gate_target(0.002) - 0.05) < 1e-5
 assert abs(lib.sidecmp_noise_gate_target(0.008) - 1.0) < 1e-5
 assert abs(lib.sidecmp_noise_gate_target(0.005) - 0.525) < 0.002
-for model in range(7):
+for model in range(8):
     gate = Instance()
     gate.params[9] = model * 0.01
     gate.params[10] = 0.01
@@ -432,7 +447,7 @@ for model in range(7):
 gate_open = Instance()
 gate_open.run(stereo(program, key_silent))
 assert lib.sidecmp_noise_gain(gate_open.ctx) > 0.99
-checks.append("gate smoothly attenuates low-level input across all seven voices")
+checks.append("gate smoothly attenuates low-level input across all eight voices")
 checks.append("gate opens for normal-level signals")
 
 hum_frames = 44104

@@ -18,9 +18,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 manifest = json.loads((HERE / "manifest.json").read_text())
 assert [p["name"] for p in manifest["params"]] == [
-    "Gate", "Comp", "Drive", "Stab", "Voice", "Level"
+    "Gate", "Comp", "Drive", "Stab", "Voice", "Level", "Dry", "Piss"
 ]
 assert manifest["params"][4]["labels"] == ["Norm", "Fat"]
+assert [p["default"] for p in manifest["params"][-2:]] == [0, 100]
 zdl = ROOT / "dist" / (manifest["output_name"] + ".ZDL")
 assert zdl.stem == "PissFact" and len(zdl.stem) <= 8
 assert not (zdl.parent / "PissFactory.ZDL").exists()
@@ -31,17 +32,26 @@ parsed = Zdl.load(zdl)
 assert len(parsed.elf) == struct.unpack_from("<I", package, 16)[0]
 assert 76 + len(parsed.elf) == len(package)
 assert struct.unpack_from("<H", package, 64)[0] == manifest["fxid"]
-assert b"Piss Factory" in parsed.elf
+assert manifest["display_name"] == "PissFctry"
 assert b"Dll_PissFactory\0" in parsed.elf
 assert b"ZDL_DYN_PissFactory.out\0" in parsed.elf
+descriptor = parsed.elf.index(b"OnOff\0")
+name_field = parsed.elf[descriptor + 0x30:descriptor + 0x3c]
+assert name_field == b"PissFctry\0\0\0"
+for index, param in enumerate(manifest["params"], start=2):
+    offset = descriptor + index * 0x30
+    assert parsed.elf[offset:offset + 8].split(b"\0", 1)[0].decode() == param["name"]
+    assert struct.unpack_from("<II", parsed.elf, offset + 0x0C) == (
+        param["max"], param["default"]
+    )
 pixels, _ = decode_picture(str(zdl))
 assert pixels == cover().pixels
+source = Image.open(HERE / "cover.png")
+assert source.mode == "1" and source.size == (128, 64)
+assert pixels == [[int(not source.getpixel((x, y))) for x in range(128)]
+                  for y in range(64)]
 info = read_image_info(str(zdl))
-assert info and (info["width"], info["height"]) == (128, 64)
-for _, x, y in info["knobs"]:
-    assert not any(pixels[row][col]
-                   for row in range(y, min(y + 15, 64))
-                   for col in range(x, min(x + 20, 128)))
+assert info and (info["width"], info["height"], info["count"]) == (128, 64, 8)
 image = Image.new("RGBA", (128, 64))
 image.putdata([(0, 0, 0, 255) if bit else (255, 255, 255, 0)
                for row in pixels for bit in row])
@@ -83,7 +93,7 @@ with tempfile.TemporaryDirectory() as temporary:
             C.memset(C.addressof(self.arena), 0xA5, C.sizeof(self.arena))
             self.base = C.addressof(self.arena) + 16
             self.desc = (C.c_size_t * 2)(self.base, self.base + self.size)
-            self.params = (C.c_float * 11)(1, 0, 0, 0, 0, .2, .5, .65, 1, 0, .3)
+            self.params = (C.c_float * 13)(1, 0, 0, 0, 0, .2, .5, .65, 1, 0, .3, 0, 1)
             self.src, self.dst = C.c_uint(123), C.c_uint(0)
             self.dstptr = C.pointer(self.dst)
             self.ctx = (C.c_size_t * 13)()
@@ -167,6 +177,27 @@ with tempfile.TemporaryDirectory() as temporary:
     stereo.params[5] = 0
     left_only = stereo.run([v for x in signal(.2, count=1024)[::2] for v in (x, 0)])
     assert rms(left_only[::2]) > .015 and max(map(abs, left_only[1::2])) < 1e-8
+
+    mix_input = [v for i in range(4096)
+                 for v in (.12 * math.sin(2 * math.pi * 220 * i / 44100),
+                           .08 * math.sin(2 * math.pi * 330 * i / 44100))]
+    clean, wet, mixed, silent = Instance(), Instance(), Instance(), Instance()
+    clean.params[11], clean.params[12] = 1, 0
+    clean.params[10] = 0
+    wet.params[11], wet.params[12] = 0, 1
+    mixed.params[11], mixed.params[12] = .5, .25
+    silent.params[11], silent.params[12] = 0, 0
+    clean_out, wet_out = clean.run(mix_input), wet.run(mix_input)
+    mixed_out, silent_out = mixed.run(mix_input), silent.run(mix_input)
+    assert max(abs(a - b) for a, b in zip(clean_out, mix_input)) < 1e-6
+    assert rms(wet_out) > .05
+    assert max(abs(c - .5 * a - .25 * b)
+               for a, b, c in zip(clean_out, wet_out, mixed_out)) < 1e-6
+    assert max(map(abs, silent_out)) == 0
+    hot_mix = Instance()
+    hot_mix.params[10], hot_mix.params[11], hot_mix.params[12] = 1, 1, 1
+    hot_out = hot_mix.run(signal(4, count=32768))
+    assert .5 < max(map(abs, hot_out)) <= .940001
 
     # Measure output ratios on the same nonlinear signal, below limiting.
     # This proves the taper changes volume, not the pre-level fuzz waveform.

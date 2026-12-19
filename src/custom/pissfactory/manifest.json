@@ -1,7 +1,7 @@
 {
   "effect_name": "PissFactory",
   "output_name": "PissFact",
-  "display_name": "Piss Factory",
+  "display_name": "PissFctry",
   "comment": "Original digital gated fuzz with normal and fat voicings, controllable instability, and bounded output. Not a circuit emulation.",
   "audio_func_name": "Fx_DLY_PissFactory",
   "gid": 1,
@@ -15,7 +15,9 @@
     {"name": "Drive", "type": "knob", "max": 100, "default": 65, "comment": "Fuzz gain."},
     {"name": "Stab", "type": "knob", "max": 100, "default": 100, "comment": "Lower settings introduce pitched instability and self-oscillation."},
     {"name": "Voice", "type": "knob", "max": 1, "default": 0, "labels": ["Norm", "Fat"], "comment": "Normal or extended-low-frequency fat voicing."},
-    {"name": "Level", "type": "knob", "max": 100, "default": 30, "comment": "Output level before the fixed digital limiter; a tapered response gives finer control at moderate volumes."}
+    {"name": "Level", "type": "knob", "max": 100, "default": 30, "comment": "Fuzz output level before the fixed digital limiter; a tapered response gives finer control at moderate volumes."},
+    {"name": "Dry", "type": "knob", "max": 100, "default": 0, "comment": "Independent clean signal level, 0 to unity, summed before the limiter."},
+    {"name": "Piss", "type": "knob", "max": 100, "default": 100, "comment": "Independent fuzz signal level, 0 to unity, after Level and before the limiter."}
   ],
   "audio_nop": false
 }

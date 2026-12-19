@@ -136,7 +136,8 @@ Sum and Parallel modes. The existing output limiter remains responsible for
 preventing digital overs.
 
 Users can choose a compressor model with the `Type` setting: Optical, FET,
-Vari-Mu, VCA, Neve, `SPVin` (Vintage-inspired), or `Soul2` (Nano-inspired).
+Vari-Mu, VCA, Neve, `SPVin` (Vintage-inspired), `Soul2` (Nano-inspired), or
+`Vulf` (Vulf Compressor-inspired).
 SPVin uses a slower detector, softer knee, and gentler compression curve.
 Soul2 has a deliberately stronger nonlinear color stage and three attack
 choices on the existing continuous `Atk` knob: the lower third is Fast, the
@@ -151,6 +152,12 @@ colored Soul2 sound, try `Thrs` 80, `Ratio` 90, `Atk` 100 (Slow), and
 `MkUp` 80 (+15.4 dB). `Ratio` 100 invokes Pump It's Duck/hard-mute behavior.
 SPVin and Soul2 are digital response approximations, not component-level
 JFET/4558 or OTA circuit emulations.
+
+The `Vulf` voice keeps the existing Pump It controls and adds fixed
+medium-depth wow/flutter, lo-fi color, and a little vinyl-style noise to the
+compressed L path. Its short modulated delay adds roughly 0.7 ms of latency to
+that path; the sidechain and R output are not delayed. It is an original
+approximation, not the Goodhertz plugin or an emulation of its proprietary DSP.
 
 There are controls to adjust L and R channel volume levels (`LVol` and `RVol`,
 respectively). These are especially useful on Sum or 0Sum modes where both
@@ -182,14 +189,40 @@ python3 src/custom/sidecmp/validate_host.py
 
 This is designed for the MS-70CDR running firmware 2.10 at 44.1 kHz.
 
-The build declares a conservative DSP cost of 31.0, estimated against stock
+The build declares a DSP cost of 31.0, estimated against stock
 compressors (DualComp 29.44, OptComp 30.76). This is not a hardware measurement
-or a guarantee that a long effects chain will fit. Freezes have occurred under
+or a guarantee that a long effects chain will fit, especially for the new Vulf
+voice. Freezes have occurred under
 high processing load with Pump It and several other effects active. If the pedal 
 becomes unresponsive, restart the device and reduced effects in the chain.
 
 The shared linker and UI support code are retained under `build/` and
 `src/custom/common/`; other project effects and research files are not included.
+
+# Vulf-ish
+
+`dist/Vulf.ZDL` is a standalone, stereo-linked vinyl-style compressor
+inspired by the controls and broad character of Vulf Compressor. It uses
+original DSP, not the proprietary plugin. At 44.1 kHz its controls are:
+
+- **Page 1:** `In` (0–2x input gain, 50 unity), `Comp` (compression amount;
+  some remains at zero), `Wow` (modulation depth, default 15).
+- **Page 2:** `LoFi` (color, softened highs and light noise, default 50),
+  `Out` (0–2x output gain, 50 unity), `Mix` (default 100).
+
+At `Mix` 0 the wet processing is bypassed, but input and output gain still
+apply; the safety limiter can still cap peaks. The wet signal has a short
+modulated delay and may create comb filtering when mixed with dry. Noise is
+synthetic, not sampled vinyl. This effect does not implement the plugin's
+advanced controls. Build and check it with:
+
+```sh
+TI_CGT_ROOT=/path/to/ti-cgt-c6000_8.3.15 python3 src/custom/vulf/build.py
+python3 src/custom/vulf/validate_host.py
+```
+
+The effect uses FXID 950; check for collisions with effects installed on the
+pedal before installing. DSP cost, sound, and operation require pedal testing.
 
 ## Credits
 
