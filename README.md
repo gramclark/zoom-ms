@@ -57,7 +57,11 @@ Electro-Harmonix Freeze architecture. The build has not been validated on
 pedal hardware.
 
 The supplied Frost 128×64 artwork is the static pedal cover and Effect Manager
-selection image. The pedal's normal parameter boxes appear over the cover.
+selection image. On the recognized MS-70CDR firmware build, Frost hides the
+three parameter graphics over the cover while leaving the parameter pages and
+edit handlers intact. Unknown firmware and unexpected graphics metadata are
+left unchanged; this firmware-specific overlay suppression has not been
+verified on hardware.
 On MIDISTOMP v2.0.5, the LED indicates Frost's capture level when Frost is
 selected in the effect view and flashes while Auto is waiting; on stock firmware,
 the LED retains its normal on/off meaning. Perform-mode indication is controlled

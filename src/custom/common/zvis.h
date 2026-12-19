@@ -207,16 +207,25 @@ static inline int zv_service(ZvState *z, unsigned *info, int visible)
     return 0;
 }
 
-/* Full screen: stop the firmware drawing the knob boxes over the picture.
- * Each imageInfo coordinate block (words 9 + 4i) points at a knob-info record
- * {w, h, frames, ?, style, sprite} in the effect's own data; the stock box is
- * 20 x 15. Setting w = h = 0 leaves the firmware nothing to draw, while the
- * parameter count and the knob pages stay as they are. Only on the qualified
- * firmware, only if the record holds the expected 20 x 15. Experimental. */
+/* Each imageInfo coordinate block points at a knob record. Clear only its
+ * dimensions, preserving the parameter count and edit handlers. */
 ZV_INLINE(zv_clear_knob_box)
 static inline void zv_clear_knob_box(volatile unsigned *ki)
 {
     if (ki[0] == 20u && ki[1] == 15u) { ki[0] = 0u; ki[1] = 0u; }
+}
+
+ZV_INLINE(zv_hide_one_knob_box)
+static inline void zv_hide_one_knob_box(uintptr_t a)
+{
+    volatile unsigned *ki = (volatile unsigned *)a;
+#ifdef ZV_HOST
+    if (!a || (a & 3u)) return;
+#else
+    if (!a || !(zv_in_ram((unsigned)a) ||
+                (a >= 0x80000000u && a < 0x80100000u)) || (a & 3u)) return;
+#endif
+    zv_clear_knob_box(ki);
 }
 
 ZV_INLINE(zv_hide_knob_boxes_if_ok)
@@ -225,11 +234,17 @@ static inline void zv_hide_knob_boxes_if_ok(unsigned ok, const unsigned *info)
     unsigned i;
     if (!ok) return;
     for (i = 0; i < 3u; ++i) {
-        unsigned a = info[9u + 4u * i + 3u];
-        volatile unsigned *ki = (volatile unsigned *)(uintptr_t)a;
-        if (!a || !(zv_in_ram(a) || (a >= 0x80000000u && a < 0x80100000u)) || (a & 3u)) continue;
-        zv_clear_knob_box(ki);
+        zv_hide_one_knob_box((uintptr_t)info[9u + 4u * i + 3u]);
     }
+}
+
+ZV_INLINE(zv_hide_knob_boxes_if_supported)
+static inline void zv_hide_knob_boxes_if_supported(int supported, const uintptr_t *info)
+{
+    unsigned i;
+    if (!supported) return;
+    for (i = 0; i < 3u; ++i)
+        zv_hide_one_knob_box(info[9u + 4u * i + 3u]);
 }
 
 ZV_INLINE(zv_hide_knob_boxes)
