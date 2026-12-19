@@ -231,7 +231,7 @@ static inline unsigned output_mode_from_knob(float value)
 {
     unsigned mode = (unsigned)(int)(zoom_param_norm01(value, 0.0f) *
                                     100.0f + 0.5f);
-    return mode > 4u ? 4u : mode;
+    return mode > 5u ? 5u : mode;
 }
 
 ZV_INLINE(model_label)
@@ -260,7 +260,8 @@ static inline int output_label(unsigned value, char *out)
     else if (value == 1u) label = "Par";
     else if (value == 2u) label = "CmpL";
     else if (value == 3u) label = "0Sum";
-    else label = "0Par";
+    else if (value == 4u) label = "0Par";
+    else label = "0Left";
     for (i = 0u; i < 7u && label[i]; ++i) out[i] = label[i];
     out[i] = 0;
     return (int)i;
@@ -465,9 +466,12 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
         } else if (output_mode == 1u || output_mode == 4u) {
             output_left = processed;
             output_right = key * right_level;
-        } else {
+        } else if (output_mode == 2u) {
             output_left = processed;
             output_right = processed;
+        } else {
+            output_left = processed;
+            output_right = 0.0f;
         }
         peak = output_left < 0.0f ? -output_left : output_left;
         {

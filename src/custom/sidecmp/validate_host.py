@@ -24,13 +24,13 @@ assert [param["name"] for param in manifest["params"]] == [
 ]
 assert all(len(param["name"]) <= 5 for param in manifest["params"])
 assert manifest["params"][2]["max"] == 100
-assert manifest["params"][5]["max"] == 4
+assert manifest["params"][5]["max"] == 5
 assert [p["default"] for p in manifest["params"]] == [50, 20, 50, 50, 4, 0, 50, 50, 35]
 assert manifest["params"][4]["max"] == 6
 assert manifest["params"][4]["labels"] == [
     "Opt", "FET", "VMu", "VCA", "Nev", "SPVin", "Soul2"
 ]
-assert manifest["params"][5]["labels"] == ["Sum", "Par", "CmpL", "0Sum", "0Par"]
+assert manifest["params"][5]["labels"] == ["Sum", "Par", "CmpL", "0Sum", "0Par", "0Left"]
 checks = ["selection art uses the full 128x64 cover area"]
 
 subprocess.run([sys.executable, str(HERE / "build.py"), "--art-only"], check=True)
@@ -56,10 +56,10 @@ subprocess.run([sys.executable, str(HERE / "build.py"), "--art-only"], check=Tru
     "float sidecmp_limiter_gain(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((SideCmpState *)d[0])->limit_gain; }\n"
     "int sidecmp_gr_meter_x(float reduction) { return gr_meter_x(reduction); }\n"
     "int sidecmp_gr_meter_y(float reduction) { return gr_meter_y(reduction); }\n"
-    "void sidecmp_render(uintptr_t *ctx, const float *input, float *output, unsigned n) {\n"
-    "  float block[16]; unsigned j, i; ctx[5] = (uintptr_t)block;\n"
+    "void sidecmp_render(uintptr_t *ctx, const float *input, const float *dry_input, float *output, unsigned n) {\n"
+    "  float block[16]; float *dry = (float *)ctx[4]; unsigned j, i; ctx[5] = (uintptr_t)block;\n"
     "  for (j=0; j<n; j+=8u) {\n"
-    "    for (i=0; i<8u; ++i) { block[i]=input[2u*(j+i)]; block[i+8u]=input[2u*(j+i)+1u]; }\n"
+    "    for (i=0; i<8u; ++i) { block[i]=input[2u*(j+i)]; block[i+8u]=input[2u*(j+i)+1u]; dry[i]=dry_input[2u*(j+i)]; dry[i+8u]=dry_input[2u*(j+i)+1u]; }\n"
     "    Fx_DLY_SideCmp(ctx);\n"
     "    for (i=0; i<8u; ++i) { output[2u*(j+i)]=block[i]; output[2u*(j+i)+1u]=block[i+8u]; }\n"
     "  }\n"
@@ -108,7 +108,7 @@ lib.sidecmp_gr_meter_x.restype = C.c_int
 lib.sidecmp_gr_meter_y.argtypes = [C.c_float]
 lib.sidecmp_gr_meter_y.restype = C.c_int
 PTR = C.POINTER(C.c_float)
-lib.sidecmp_render.argtypes = [C.POINTER(C.c_size_t), PTR, PTR, C.c_uint]
+lib.sidecmp_render.argtypes = [C.POINTER(C.c_size_t), PTR, PTR, PTR, C.c_uint]
 
 
 class Instance:
@@ -137,11 +137,8 @@ class Instance:
         y = (C.c_float * len(samples))()
         dry_source = samples if dry_samples is None else dry_samples
         assert len(dry_source) == len(samples)
-        for j in range(0, len(samples) // 2, 8):
-            for i in range(8):
-                self.dry[i] = dry_source[2 * (j + i)]
-                self.dry[i + 8] = dry_source[2 * (j + i) + 1]
-        lib.sidecmp_render(self.ctx, x, y, len(samples) // 2)
+        dry = (C.c_float * len(dry_source))(*dry_source)
+        lib.sidecmp_render(self.ctx, x, dry, y, len(samples) // 2)
         assert self.dst.value == self.src.value
         assert all(abs(v) < 8.0 for v in y)
         assert C.string_at(C.addressof(self.arena), 16) == b"\xA5" * 16
@@ -347,6 +344,22 @@ assert max(abs(div0_requires_dry_out[2 * i] - 0.4)
 assert lib.sidecmp_gr_meter(div0_requires_dry.ctx) < 0.1
 checks.append("0Par does not mistake Fx R for Div0's Dry R key")
 
+div0_left = Instance()
+div0_left.params[5] = 0.0
+div0_left.params[6] = 1.0
+div0_left.params[7] = 0.0
+div0_left.params[9] = 0.01
+div0_left.params[10] = 0.05
+div0_left.params[12] = 1.0
+half = frames // 2
+div0_left_out = div0_left.run(
+    stereo([0.3] * frames, [0.8] * frames),
+    stereo([0.6] * frames, [0.0] * half + [0.8] * half))
+assert max(abs(div0_left_out[2 * i] - 0.3) for i in range(half - 512, half)) < 1e-5
+assert max(abs(div0_left_out[2 * i]) for i in range(frames - 512, frames)) < 1e-6
+assert all(div0_left_out[2 * i + 1] == 0.0 for i in range(frames))
+checks.append("0Left keys Fx L from changing Dry R, ignores Fx R and Dry L, and silences R")
+
 limited = Instance()
 limited.params[5] = 1.0
 limited.params[6] = 0.0
@@ -378,12 +391,12 @@ for value in range(7):
     labels.append(label_buffer.value[:length].decode("ascii"))
 assert labels == ["Opt", "FET", "VMu", "VCA", "Nev", "SPVin", "Soul2"], labels
 output_labels = []
-for value in range(5):
+for value in range(6):
     label_buffer = C.create_string_buffer(8)
     length = lib.sidecmp_output_label(value, label_buffer)
     output_labels.append(label_buffer.value[:length].decode("ascii"))
-assert output_labels == ["Sum", "Par", "CmpL", "0Sum", "0Par"], output_labels
-assert [lib.sidecmp_output_from_knob(value * 0.01) for value in range(5)] == list(range(5))
+assert output_labels == ["Sum", "Par", "CmpL", "0Sum", "0Par", "0Left"], output_labels
+assert [lib.sidecmp_output_from_knob(value * 0.01) for value in range(6)] == list(range(6))
 assert [lib.sidecmp_model_from_knob(value * 0.01) for value in range(7)] == list(range(7))
 assert lib.sidecmp_model_from_knob(manifest["params"][4]["default"] * 0.01) == 4
 assert all(abs(actual - expected) < 1e-7 for actual, expected in zip(
