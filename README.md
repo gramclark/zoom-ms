@@ -63,7 +63,7 @@ When engaged, Pump It compresses the left signal using the dynamics of the right
 running mono out from the pedal; `Par` keeps them separate L and R outputs; 
 `CmpL` outputs only the processed L channel on both outputs.
 
-**`0Sum` and `0Par` allow you to put effects on the L channel before 
+**`0Sum`, `0Par`, and `0Left` allow you to put effects on the L channel before
 compression while keeping the R channel dry.** This is possible by using Div0, 
 one of the first homebrewed Zoom effects, earlier in the chain. If you're familiar 
 with Div0, think of Pump It as replacing RTFM. 
@@ -73,8 +73,11 @@ with Div0, think of Pump It as replacing RTFM.
 **Pump It ← L channel effects (aka group 1) ← Div0**
 
 Placing time-based effects like reverb and delay between Div0 and Pump it will 
-accentuate the ducking effect.`0Sum` then outputs a mixdown of both channels, 
-`0Par` outputs separate left/right signals. Note: you'll want to turn the R Channel on div0 to zero as usual whenever using div0.
+accentuate the ducking effect. `0Sum` then outputs a mixdown of both channels,
+`0Par` outputs separate left/right signals, and `0Left` outputs compressed L
+on the L channel only, with R silent. All three use Div0's Dry R as the
+sidechain; `0Left` does not send that key to the output, and `RVol` has no
+effect in this mode. Note: you'll want to turn the R Channel on div0 to zero as usual whenever using div0.
 
 [Div0 is included in the Zoom Effects Manager, download that here](https://zoomeffectmanager.com/en/download/)
 

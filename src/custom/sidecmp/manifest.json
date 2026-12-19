@@ -1,7 +1,7 @@
 {
   "effect_name": "SideCmp",
   "display_name": "Pump It",
-  "comment": "Sidechain compressor: compresses the Fx-buffer L signal using R as its detector. Output modes are Sum, Parallel, Comp L, 0Sum, and 0Par. The 0 modes replace RTFM at the group boundary: they use Div0's Dry R signal as the sidechain and route compressed L plus R as a mono sum or separate L/R signals for a following effects group. Use Div0 first, then group 1, Pump It, and group 2; do not also use RTFM. Includes seven compressor-inspired responses, including SPVin and Soul2 digital approximations, a fixed noise gate, linked output safety limiter, and live 0-24 dB gain-reduction meter. Intended for MS-70CDR 2.10 at 44.1 kHz.",
+  "comment": "Sidechain compressor: compresses the Fx-buffer L signal using R as its detector. Output modes are Sum, Parallel, Comp L, 0Sum, 0Par, and 0Left. The 0 modes replace RTFM at the group boundary: they use Div0's Dry R signal as the sidechain and route compressed L plus R as a mono sum, separate L/R signals, or L only for a following effects group. Use Div0 first, then group 1, Pump It, and group 2; do not also use RTFM. Includes seven compressor-inspired responses, including SPVin and Soul2 digital approximations, a fixed noise gate, linked output safety limiter, and live 0-24 dB gain-reduction meter. Intended for MS-70CDR 2.10 at 44.1 kHz.",
   "audio_func_name": "Fx_DLY_SideCmp",
   "gid": 1,
   "fxid": 947,
@@ -14,7 +14,7 @@
     {"name": "Atk", "type": "knob", "max": 100, "default": 50, "comment": "Continuous, compressor-model-dependent attack control. On Soul2, the lower third selects Fast, the middle third Med, and the upper third Slow; other voices retain their continuous response."},
     {"name": "Rel", "type": "knob", "max": 100, "default": 50, "comment": "Compressor-model-dependent release control."},
     {"name": "Type", "type": "knob", "max": 6, "default": 4, "labels": ["Opt", "FET", "VMu", "VCA", "Nev", "SPVin", "Soul2"], "comment": "Stepped selector: Optical, FET, Vari-Mu, VCA, Neve, SPVin (Vintage JFET/4558-inspired), Soul2 (Nano OTA-inspired). The new models are digital response approximations, not circuit emulations."},
-    {"name": "Mode", "type": "knob", "max": 4, "default": 0, "labels": ["Sum", "Par", "CmpL", "0Sum", "0Par"], "comment": "0Sum and 0Par use Div0's Dry R signal as the key; they route compressed Fx L plus R as mono or separate L/R signals."},
+    {"name": "Mode", "type": "knob", "max": 5, "default": 0, "labels": ["Sum", "Par", "CmpL", "0Sum", "0Par", "0Left"], "comment": "0Sum, 0Par and 0Left use Div0's Dry R signal as the key; 0Left outputs compressed Fx L on L only and silences R."},
     {"name": "LVol", "type": "knob", "max": 100, "default": 50, "comment": "Output level for compressed L (and its contribution in Sum), 0 to 4x."},
     {"name": "RVol", "type": "knob", "max": 100, "default": 50, "comment": "Output level for the R signal (Sum, Parallel, 0Sum, and 0Par), 0 to 4x."},
     {"name": "MkUp", "type": "knob", "max": 100, "default": 35, "comment": "Post-compression makeup gain from 0 to approximately +24 dB for stronger pumping."}
