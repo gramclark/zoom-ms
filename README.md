@@ -14,23 +14,43 @@ Current control mapping:
 - **Page 2:** `Speed`, `Gliss`, `A/D`
 - **Page 3:** `Frz`, `Sens`, `Len`
 
-On the Frost screen, a short footswitch press captures the recent sound; the
-next short press releases it with a fade. Frost uses the on/off toggle as its capture
-button, not as bypass: the LED and MIDI on/off messages reflect that toggle,
-not necessarily the capture state. A long hold still opens the pedal's tuner
-or tap-tempo screen and may first toggle the capture; it does not provide
-momentary freeze.
+In Latch, a footswitch press captures the recent sound; another press after
+0.3 seconds captures again. A double-tap within 0.3 seconds releases the freeze
+with a fade. This is a software release, not the Deep Freeze's hardware bypass.
+
+On MIDISTOMP v2.0.5, select Frost in the effect view and set
+`SETTINGS > HOLD FOR > MOMENTARY`. In Mmnt, the physical switch should capture
+on press and release on lift, including holds shorter than 0.5 seconds. In Auto,
+holding it should suspend new captures and hold the current sound; lift to
+resume Auto. Allow the selection to settle before pressing: the firmware's
+selected-effect and release signals can lag by up to 16 ms. On/off changes
+within approximately 23 ms after a release may be suppressed to avoid treating
+the release flip as a new press. These
+gestures require Frost to receive the relevant callbacks and have not been
+tested on a pedal. The MIDISTOMP setting affects other effects too.
+
+On stock firmware, older MIDISTOMP versions, or in Perform mode, physical
+release is not safely attributable to Frost. Mmnt and Auto use on/off toggles as
+a fallback, and the `Frz` knob provides the corresponding manual control.
+On stock firmware a long footswitch hold opens the tuner or tap-tempo screen.
+MIDI on/off messages and the stock LED reflect the on/off toggle, not
+necessarily the freeze state. Closely spaced taps may be indistinguishable
+when the firmware has not yet reported a release.
 
 `Mode` selects `Latch`, `Mmnt`, or `Auto`. In Latch and Mmnt the `Frz` knob
 captures on its transition to On: in Latch, returning it to Off leaves the
 capture held; in Mmnt, returning it to Off releases the capture. In Auto,
 set `Sens` above zero to capture at the signal threshold; setting `Frz` to On
-suspends automatic recapture. `A/D` selects decay or attack in Auto. The
-footswitch toggles capture/release in all three modes.
+suspends automatic recapture and holds the current decay level. New instances
+default `Sens` to 80; saved patches retain their previous setting. `A/D` selects
+decay or attack in Auto; maximum `Speed` sustains indefinitely in decay mode.
 
 `Len` selects approximately 23–371 ms of the last 16,384 mono samples at
 44.1 kHz; immediately after loading or a capture, only the history collected
-since then is available. The effect uses approximately 200 KB of instance
+since then is available. Auto waits for the selected window after detecting a
+note before capturing it, adding 23–371 ms of capture latency. Latch layering
+mixes the newest capture with the immediately previous capture; it does not
+retain an unlimited stack. The effect uses approximately 200 KB of instance
 memory for the live history and two held captures. This is a hardware-memory
 and callback-cost tradeoff, not a pedal-specific emulation of the full
 Electro-Harmonix Freeze architecture. The build has not been validated on
@@ -38,6 +58,10 @@ pedal hardware.
 
 The supplied Frost 128×64 artwork is the static pedal cover and Effect Manager
 selection image. The pedal's normal parameter boxes appear over the cover.
+On MIDISTOMP v2.0.5, the LED indicates Frost's capture level when Frost is
+selected in the effect view and flashes while Auto is waiting; on stock firmware,
+the LED retains its normal on/off meaning. Perform-mode indication is controlled
+by MIDISTOMP. The LED behavior has not been tested on pedal hardware.
 
 Build and host validation follow the same conventions as `SideCmp`:
 
