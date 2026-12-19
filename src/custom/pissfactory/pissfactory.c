@@ -74,7 +74,7 @@ void Fx_DLY_PissFactory(uintptr_t *ctx)
     uintptr_t base, end;
     PissState *s;
     float gate, comp, drive, stab, level, dry, piss, threshold, gain, bass, depth, step;
-    unsigned fat, i, channel;
+    unsigned voice, mono, i, channel;
     *magic_dst = *magic_src;
     if (!desc) return;
     base = desc[0]; end = desc[1];
@@ -103,16 +103,26 @@ void Fx_DLY_PissFactory(uintptr_t *ctx)
     comp = zoom_param_norm01(params[6], 0.5f);
     drive = zoom_param_norm01(params[7], 0.65f);
     stab = zoom_param_norm01(params[8], 1.0f);
-    fat = zoom_param_norm01(params[9], 0.0f) >= 0.005f;
+    voice = (unsigned)(int)(zoom_param_norm01(params[9], 0.0f) * 100.0f + 0.5f);
+    if (voice > 4u) voice = 0u;
     level = zoom_param_norm01(params[10], 0.3f);
     level = 2.0f * level * level;
     dry = zoom_param_norm01(params[11], 0.0f);
     piss = zoom_param_norm01(params[12], 1.0f);
+    mono = zoom_param_norm01(params[13], 0.0f) >= 0.005f;
     threshold = gate < 0.01f ? 0.0f : 0.001f + 0.20f * gate * gate;
     gain = 2.0f + 38.0f * drive * drive;
-    bass = fat ? 0.65f : -0.80f;
+    bass = voice == 1u ? 0.65f : (voice == 4u ? 1.15f : -0.80f);
     depth = stab < 0.55f ? (0.55f - stab) * 0.16f : 0.0f;
-    step = (fat ? 0.0012f : 0.0040f) + stab * (fat ? 0.005f : 0.022f);
+    step = voice == 1u ? 0.0012f + stab * 0.005f :
+           voice == 4u ? 0.0007f + stab * 0.0025f :
+                         0.0040f + stab * 0.022f;
+    if (voice == 2u) {
+        gain *= 0.68f;
+        comp *= 0.70f;
+    } else if (voice == 3u) {
+        gain *= 1.35f;
+    }
 
     for (i = 0; i < 8u; ++i) {
         float tri, osc, left, right, peak, required;
@@ -130,6 +140,10 @@ void Fx_DLY_PissFactory(uintptr_t *ctx)
                * level * piss + limit_sample(fx[i], 4.0f) * dry;
         right = fuzz_channel(&s->ch[1], fx[i + 8u], threshold, gain, comp, osc, bass)
                 * level * piss + limit_sample(fx[i + 8u], 4.0f) * dry;
+        if (mono) {
+            left = 0.5f * (left + right);
+            right = left;
+        }
         peak = left < 0.0f ? -left : left;
         required = right < 0.0f ? -right : right;
         if (required > peak) peak = required;
@@ -146,7 +160,19 @@ void Fx_DLY_PissFactory(uintptr_t *ctx)
 
 int ZDL_GetLabel_4(unsigned value, char *out)
 {
-    const char *label = value ? "Fat" : "Norm";
+    const char *label = value == 1u ? "Fat" :
+                        value == 2u ? "Rev" :
+                        value == 3u ? "Sil" :
+                        value == 4u ? "FatLo" : "Norm";
+    unsigned i;
+    for (i = 0; label[i]; ++i) out[i] = label[i];
+    out[i] = 0;
+    return (int)i;
+}
+
+int ZDL_GetLabel_8(unsigned value, char *out)
+{
+    const char *label = value ? "Mono" : "Stereo";
     unsigned i;
     for (i = 0; label[i]; ++i) out[i] = label[i];
     out[i] = 0;

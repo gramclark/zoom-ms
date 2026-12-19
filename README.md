@@ -1,5 +1,12 @@
 <img width="512" alt="SideCmp (6)" src="https://github.com/user-attachments/assets/7a52d8d0-b7d2-4cea-a46e-45aa030f9d93" />
 
+# Piss Factory
+
+`dist/PissFact.ZDL` is an original gated stereo fuzz with multiple inspired
+voices, independent Dry and Piss levels, and stereo/mono output. See
+[Piss Factory notes](src/custom/pissfactory/README.md) for installation,
+controls, safety, and hardware limitations.
+
 # JHS OC
 
 `dist/JHSOC.ZDL` is an original Hyperion-inspired gated stereo fuzz with
