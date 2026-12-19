@@ -3,10 +3,11 @@
 #include <stdint.h>
 #include "zvis.h"
 #include "sidecmp_art.h"
+#include "vinyl.h"
 
 extern unsigned int _Fx_DLY_SideCmp_Info[];
 
-#define MAGIC 0x50495434u
+#define MAGIC 0x50495435u
 #define FXID  947u
 #define SR    44100.0f
 #define OUTPUT_CEILING 0.95f
@@ -18,6 +19,8 @@ typedef struct {
     float noise_env, noise_gain;
     float vca_gain, neve_gain, gr_meter, limit_gain;
     float draw_gr;
+    VinylChannel vinyl;
+    VinylClock vinyl_clock;
     ZvState z;
 } SideCmpState;
 
@@ -215,7 +218,7 @@ static inline unsigned model_from_knob(float value)
 {
     unsigned model = (unsigned)(int)(zoom_param_norm01(value, 0.03f) *
                                      100.0f + 0.5f);
-    return model > 6u ? 6u : model;
+    return model > 7u ? 7u : model;
 }
 
 ZV_INLINE(nano_attack_seconds)
@@ -238,14 +241,15 @@ ZV_INLINE(model_label)
 static inline int model_label(unsigned value, char *out)
 {
     const char *label;
-    unsigned i, index = value > 6u ? 6u : value;
+    unsigned i, index = value > 7u ? 7u : value;
     if (index == 0u) label = "Opt";
     else if (index == 1u) label = "FET";
     else if (index == 2u) label = "VMu";
     else if (index == 3u) label = "VCA";
     else if (index == 4u) label = "Nev";
     else if (index == 5u) label = "SPVin";
-    else label = "Soul2";
+    else if (index == 6u) label = "Soul2";
+    else label = "Vulf";
     for (i = 0u; i < 5u && label[i]; ++i) out[i] = label[i];
     out[i] = 0;
     return (int)i;
@@ -299,7 +303,7 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
     st = (SideCmpState *)base;
     if (st->magic != MAGIC) {
         st->magic = MAGIC;
-        st->active_model = 7u;
+        st->active_model = 8u;
         st->optical_fast = st->optical_slow = 0.0f;
         st->fet_env = st->varimu_env = st->vca_env = st->neve_env = 0.0f;
         st->vintage_env = st->nano_env = 0.0f;
@@ -344,6 +348,10 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
         st->fet_env = st->varimu_env = st->vca_env = st->neve_env = 0.0f;
         st->vintage_env = st->nano_env = 0.0f;
         st->vca_gain = st->neve_gain = 1.0f;
+        if (model == 7u) {
+            vinyl_init_channel(&st->vinyl);
+            vinyl_init_clock(&st->vinyl_clock);
+        }
         st->active_model = model;
     }
 
@@ -367,6 +375,9 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
     } else if (model == 6u) {
         attack = time_coeff(nano_attack_seconds(attack_norm));
         release = time_coeff(0.02f + release_norm * release_norm * 0.90f);
+    } else if (model == 7u) {
+        attack = time_coeff(0.002f + attack_norm * attack_norm * 0.025f);
+        release = time_coeff(0.035f + release_norm * release_norm * 0.50f);
     } else {
         attack = time_coeff(0.0001f + attack_norm * attack_norm * 0.03f);
         release = time_coeff(0.01f + release_norm * release_norm * 0.99f);
@@ -430,6 +441,7 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
         if (model == 0u) effective_ratio = 1.0f + (effective_ratio - 1.0f) * 0.72f;
         if (model == 4u) effective_ratio = 1.0f + (effective_ratio - 1.0f) * 0.86f;
         if (model == 5u) effective_ratio = 1.0f + (effective_ratio - 1.0f) * 0.82f;
+        if (model == 7u) effective_ratio = 2.0f + (effective_ratio - 1.0f);
         knee = knee_for_model(model);
         gain = compute_gain(detector, threshold, effective_ratio, knee);
         if (model == 3u) {
@@ -459,6 +471,13 @@ void Fx_DLY_SideCmp(uintptr_t *ctx)
         }
         wet = color_stage(program * gain * makeup, model, 1.0f - gain) *
               st->noise_gain;
+        if (model == 7u) {
+            float delay = vinyl_advance(&st->vinyl_clock, 0.5f);
+            float noise = vinyl_noise(&st->vinyl_clock) * gain * st->noise_gain;
+            wet = vinyl_sample(&st->vinyl, st->vinyl_clock.pos, wet, delay,
+                               0.35f, noise);
+            vinyl_tick(&st->vinyl_clock);
+        }
         processed = wet * left_level;
         if (output_mode == 0u || output_mode == 3u) {
             output_left = processed + key * right_level;

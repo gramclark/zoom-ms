@@ -1,0 +1,19 @@
+{
+  "effect_name": "Vulf",
+  "display_name": "Vulf-ish",
+  "comment": "Original stereo compressor inspired by the Vulf Compressor workflow; not a model or copy of the Goodhertz plugin. Linked stereo compression, modulated delay, lo-fi color, light synthetic noise and wet/dry mix. For MS-70CDR 2.10 at 44.1 kHz.",
+  "audio_func_name": "Fx_DLY_Vulf",
+  "gid": 1,
+  "fxid": 950,
+  "fxid_version": "0.01",
+  "flags_byte": 1,
+  "materialize_init": true,
+  "params": [
+    {"name": "In", "type": "knob", "max": 100, "default": 50, "comment": "Input gain, 0 to 2x; 50 is unity."},
+    {"name": "Comp", "type": "knob", "max": 100, "default": 50, "comment": "Compression amount; some compression remains at zero."},
+    {"name": "Wow", "type": "knob", "max": 100, "default": 15, "comment": "Modulated delay depth."},
+    {"name": "LoFi", "type": "knob", "max": 100, "default": 50, "comment": "Coloration, reduced high frequencies, and a small amount of noise."},
+    {"name": "Out", "type": "knob", "max": 100, "default": 50, "comment": "Output gain, 0 to 2x; 50 is unity."},
+    {"name": "Mix", "type": "knob", "max": 100, "default": 100, "comment": "Wet/dry mix; zero bypasses wet processing but retains input and output gain."}
+  ]
+}
