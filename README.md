@@ -1,5 +1,12 @@
 <img width="512" alt="SideCmp (6)" src="https://github.com/user-attachments/assets/7a52d8d0-b7d2-4cea-a46e-45aa030f9d93" />
 
+# JHS OC
+
+`dist/JHSOC.ZDL` is an original Hyperion-inspired gated stereo fuzz with
+`Ctrl`, `Tone`, and tapered `Level` controls. See
+[JHS OC notes](src/custom/jhsoc/README.md) for installation, ID, safety, and
+hardware limitations.
+
 # Frost
 
 The repository includes a Frost implementation of the Pico Freeze workflow. It continuously

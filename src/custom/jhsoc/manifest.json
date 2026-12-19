@@ -1,0 +1,17 @@
+{
+  "effect_name": "JHSOC",
+  "display_name": "JHS OC",
+  "comment": "Original Hyperion-inspired gated silicon fuzz approximation, not a circuit emulation.",
+  "audio_func_name": "Fx_DRV_JHSOC",
+  "gid": 3,
+  "fxid": 961,
+  "fxid_version": "0.01",
+  "flags_byte": 1,
+  "materialize_init": true,
+  "params": [
+    {"name": "Ctrl", "type": "knob", "max": 100, "default": 50, "comment": "Fuzz intensity and brightness."},
+    {"name": "Tone", "type": "knob", "max": 100, "default": 50, "comment": "Output brightness."},
+    {"name": "Level", "type": "knob", "max": 100, "default": 30, "comment": "Tapered post-fuzz output level."}
+  ],
+  "audio_nop": false
+}
