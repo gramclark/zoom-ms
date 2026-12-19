@@ -1,6 +1,7 @@
 {
   "effect_name": "Vulf",
-  "display_name": "Vulf-ish",
+  "display_name": "RBE",
+  "output_name": "RBE",
   "comment": "Original stereo compressor inspired by the Vulf Compressor workflow; not a model or copy of the Goodhertz plugin. Linked stereo compression, modulated delay, lo-fi color, light synthetic noise and wet/dry mix. For MS-70CDR 2.10 at 44.1 kHz.",
   "audio_func_name": "Fx_DLY_Vulf",
   "gid": 1,

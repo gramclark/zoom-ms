@@ -199,9 +199,9 @@ becomes unresponsive, restart the device and reduced effects in the chain.
 The shared linker and UI support code are retained under `build/` and
 `src/custom/common/`; other project effects and research files are not included.
 
-# Vulf-ish
+# Regular Bean Eater
 
-`dist/Vulf.ZDL` is a standalone, stereo-linked vinyl-style compressor
+`dist/RBE.ZDL` is Regular Bean Eater, a standalone, stereo-linked vinyl-style compressor
 inspired by the controls and broad character of Vulf Compressor. It uses
 original DSP, not the proprietary plugin. At 44.1 kHz its controls are:
 
@@ -222,7 +222,11 @@ python3 src/custom/vulf/validate_host.py
 ```
 
 The effect uses FXID 950; check for collisions with effects installed on the
-pedal before installing. DSP cost, sound, and operation require pedal testing.
+pedal before installing. This replaces the earlier `Vulf.ZDL`: remove the old
+file from the Effect Manager folder before adding `RBE.ZDL`, rather than
+installing both with the same FXID. Back up pedal patches first; saved-patch
+compatibility after replacement requires pedal testing. DSP cost, sound, and
+operation also require pedal testing.
 
 ## Credits
 
