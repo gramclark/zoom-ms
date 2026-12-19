@@ -31,6 +31,7 @@ assert len(selection_art) == 1024 and any(selection_art)
     "volatile uintptr_t *frost_host_transport = 0;\n"
     "void frost_set_services(uintptr_t *p) { frost_host_services = p; }\n"
     "void frost_set_transport(uintptr_t *p) { frost_host_transport = p; }\n"
+    "void frost_hide_knob_boxes(uintptr_t *info, unsigned supported) { zv_hide_knob_boxes_if_supported(supported, info); }\n"
     "unsigned frost_picture(void) { return _Fx_DLY_Frost_Info[5]; }\n"
     "unsigned frost_state_bytes(void) { return sizeof(FrostState); }\n"
     "unsigned frost_is_frozen(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((FrostState *)d[0])->frozen; }\n"
@@ -57,6 +58,7 @@ subprocess.run([
 lib = C.CDLL(str(OUT / "host.so"))
 lib.frost_set_services.argtypes = [C.POINTER(C.c_size_t)]
 lib.frost_set_transport.argtypes = [C.POINTER(C.c_size_t)]
+lib.frost_hide_knob_boxes.argtypes = [C.POINTER(C.c_size_t), C.c_uint]
 lib.frost_picture.restype = C.c_uint
 lib.frost_state_bytes.restype = C.c_uint
 lib.frost_is_frozen.argtypes = [C.POINTER(C.c_size_t)]
@@ -68,6 +70,26 @@ lib.frost_held_ring.restype = C.c_uint
 lib.frost_ring_env.argtypes = [C.POINTER(C.c_size_t)]
 lib.frost_ring_env.restype = C.c_float
 lib.frost_render.argtypes = [C.POINTER(C.c_size_t), C.POINTER(C.c_float), C.POINTER(C.c_float), C.c_uint]
+
+box_info = (C.c_size_t * 21)()
+boxes = [(C.c_uint32 * 6)(20, 15, 3, 0x1234, 5, 6) for _ in range(3)]
+for index, box in enumerate(boxes):
+    box_info[12 + index * 4] = C.addressof(box)
+lib.frost_hide_knob_boxes(box_info, 1)
+assert all(box[0] == 0 and box[1] == 0 for box in boxes)
+assert all(tuple(box[2:]) == (3, 0x1234, 5, 6) for box in boxes)
+unsupported_box = (C.c_uint32 * 6)(20, 15, 3, 0x1234, 5, 6)
+box_info[12] = C.addressof(unsupported_box)
+lib.frost_hide_knob_boxes(box_info, 0)
+assert tuple(unsupported_box[:2]) == (20, 15)
+mismatched_box = (C.c_uint32 * 6)(18, 15, 3, 0x1234, 5, 6)
+box_info[12] = C.addressof(mismatched_box)
+lib.frost_hide_knob_boxes(box_info, 1)
+assert tuple(mismatched_box[:2]) == (18, 15)
+checks = [
+    "Knob overlay hiding changes only known graphics dimensions",
+    "Unsupported firmware or graphics leave knob records untouched",
+]
 
 
 class Instance:
@@ -101,7 +123,7 @@ class Instance:
         return list(y)
 
 
-checks = []
+checks = list(checks)
 frames = 8192
 def stereo(value, left=None, right=None, count=frames):
     left = value if left is None else left

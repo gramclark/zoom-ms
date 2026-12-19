@@ -1,9 +1,11 @@
 /* Frost: latch, moment, and auto capture with glide morphing. */
 #include <stdint.h>
+#include "zvis.h"
 #include "zoom_params.h"
 
-#define MAGIC 0x50494648u
+#define MAGIC 0x50494649u
 #define SR 44100.0f
+#define FXID 470u
 #define RING_LEN 16384u
 #define RING_MASK (RING_LEN - 1u)
 #define NO_RING 3u
@@ -21,11 +23,14 @@ typedef struct {
     unsigned held_ring, old_ring, manual_switch, auto_armed, switch_on;
     unsigned auto_pending, auto_length, led_tick;
     unsigned physical_down, physical_mode, release_guard, tap_age;
+    unsigned hide_knobs;
     FrostCapture capture[3];
     float sustain_gain, filtered, ring_env, limit_gain;
     float gliss_morph, layer_gain;
     float ring[3][RING_LEN];
 } FrostState;
+
+extern unsigned int _Fx_DLY_Frost_Info[];
 
 #ifdef ZV_HOST
 extern volatile uintptr_t *frost_host_services;
@@ -175,6 +180,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
     unsigned int *magic_dst = *(unsigned int **)ctx[11];
     uintptr_t base, end;
     FrostState *st;
+    unsigned int *info = _Fx_DLY_Frost_Info;
     float dry_level, effect_level, speed, gliss, sens, attack_coeff, release_coeff;
     float gliss_coeff, peak, filtered_target, capture_fade;
     unsigned i, manual, mode, ad_mode, capture_len, switch_on, physical, auto_hold;
@@ -211,7 +217,9 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         st->limit_gain = 1.0f;
         st->gliss_morph = 1.0f;
         st->layer_gain = 0.0f;
+        st->hide_knobs = info[3] == 128u && info[4] == 64u && zv_fw_ok();
     }
+    zv_hide_knob_boxes_if_supported(st->hide_knobs, (const uintptr_t *)info);
 
     dry_level = level_from_knob(params[5]);
     effect_level = level_from_knob(params[6]);
