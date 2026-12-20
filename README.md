@@ -37,6 +37,8 @@ Current control mapping:
 In Latch, a footswitch press captures the recent sound; another press after
 0.3 seconds captures again. A double-tap within 0.3 seconds releases the freeze
 with a fade. This is a software release, not the Deep Freeze's hardware bypass.
+Latch uses a short click-reduction fade; `Speed` controls its layer retention,
+not the first capture's fade-in.
 
 On MIDISTOMP v2.0.5, select Frost in the effect view and set
 `SETTINGS > HOLD FOR > MOMENTARY`. In Mmnt, the physical switch should capture
@@ -70,6 +72,12 @@ are crossfaded to reduce clicks; an attack within the selected segment can
 still repeat. Immediately after loading or a capture, only the history
 collected since then is available. Auto waits 23–371 ms after detecting a note
 before capturing, so the selected segment favors the later sustain.
+Manual capture reads the already-recorded segment from its beginning: if the
+note started shortly before the press, earlier silence in that segment can
+delay the wet sound. Immediately after loading, a press before any input
+history has been collected cannot capture; press again once history exists.
+Auto's wait favors later sustain over an immediate but potentially transient
+or silent capture. Shortening `Len` reduces the wait but changes the sound.
 
 In Latch, `Speed` controls how much of the accumulated frozen sound is retained
 when capturing another layer. The retained sound is recorded internally, not
@@ -78,6 +86,14 @@ change its tone. `Gliss` crossfades between successive captures rather than
 performing pitch portamento. Frost uses approximately 200 KB per instance; its
 memory and callback cost, sound, and controls need testing on the pedal. It is
 not a pedal-specific emulation of the full Electro-Harmonix architecture.
+
+Frost itself does not sync its capture to MIDI clock. MIDISTOMP Perform moves
+can separately schedule a target for a beat, bar or cycle; use `Next: NOW` for
+an unscheduled gesture. With default `Len`, `Speed` and `Gliss`, constant input
+and full history, the host simulation reaches 50% wet in about 3.5 ms after a
+Latch trigger versus 175 ms in Moment; Auto decay reaches it about 197 ms after
+the signal crosses its threshold. These exclude switch, MIDI, firmware and
+audio-device latency; real notes and pedal behavior will differ.
 
 Loop overlap follows the general technique described in
 [this sustain-loop guide](https://samplestack.app/news/seamless-loops-for-sustained-samples/);
