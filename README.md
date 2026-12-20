@@ -65,16 +65,25 @@ suspends automatic recapture and holds the current decay level. New instances
 default `Sens` to 80; saved patches retain their previous setting. `A/D` selects
 decay or attack in Auto; maximum `Speed` sustains indefinitely in decay mode.
 
-`Len` selects approximately 23–371 ms of the last 16,384 mono samples at
-44.1 kHz; immediately after loading or a capture, only the history collected
-since then is available. Auto waits for the selected window after detecting a
-note before capturing it, adding 23–371 ms of capture latency. Latch layering
-mixes the newest capture with the immediately previous capture; it does not
-retain an unlimited stack. The effect uses approximately 200 KB of instance
-memory for the live history and two held captures. This is a hardware-memory
-and callback-cost tradeoff, not a pedal-specific emulation of the full
-Electro-Harmonix Freeze architecture. The build has not been validated on
-pedal hardware.
+`Len` selects a recent 12–186 ms sustain segment at 44.1 kHz. Loop boundaries
+are crossfaded to reduce clicks; an attack within the selected segment can
+still repeat. Immediately after loading or a capture, only the history
+collected since then is available. Auto waits 23–371 ms after detecting a note
+before capturing, so the selected segment favors the later sustain.
+
+In Latch, `Speed` controls how much of the accumulated frozen sound is retained
+when capturing another layer. The retained sound is recorded internally, not
+fed back from the routed output; its level is bounded and repeated captures can
+change its tone. `Gliss` crossfades between successive captures rather than
+performing pitch portamento. Frost uses approximately 200 KB per instance; its
+memory and callback cost, sound, and controls need testing on the pedal. It is
+not a pedal-specific emulation of the full Electro-Harmonix architecture.
+
+Loop overlap follows the general technique described in
+[this sustain-loop guide](https://samplestack.app/news/seamless-loops-for-sustained-samples/);
+other freeze processors such as
+[O-Freeze](https://github.com/taylorbrook/O-Audio-VST-Development/tree/main/plugins/O-Freeze)
+use overlapping grains or spectral methods for smoother textures.
 
 The supplied Frost 128×64 artwork is the static pedal cover and Effect Manager
 selection image. On the recognized MS-70CDR firmware build, Frost hides the
