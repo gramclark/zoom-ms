@@ -143,6 +143,96 @@ def tone(frequency, count, amplitude=0.25, start=0):
 def stereo_samples(samples):
     return [v for sample in samples for v in (sample, sample)]
 
+def crossing(samples, threshold):
+    return next(i for i, value in enumerate(samples) if value >= threshold)
+
+def manual_timing(mode, speed=0.5):
+    effect = Instance()
+    effect.params[5] = 0.0
+    effect.params[7] = mode
+    effect.params[8] = speed
+    effect.run(stereo(0.4, count=16384))
+    effect.params[0] = 0.0
+    out = effect.run(stereo(0.4, count=65536))[::2]
+    return [crossing(out, 0.4 * fraction) for fraction in (0.05, 0.5, 0.9)]
+
+def auto_timing(attack=False):
+    effect = Instance()
+    effect.params[5] = 0.0
+    effect.params[7] = 0.02
+    effect.params[10] = 0.01 if attack else 0.0
+    effect.params[12] = 0.8
+    effect.run(stereo(0.0, count=16384))
+    out = effect.run(stereo(0.5, count=65536))[::2]
+    return [crossing(out, 0.5 * fraction) for fraction in (0.05, 0.5, 0.9)]
+
+def recapture_timing(gliss):
+    effect = Instance()
+    effect.params[5] = 0.0
+    effect.params[9] = gliss
+    effect.run(stereo(0.4, count=16384))
+    effect.params[0] = 0.0
+    effect.run(stereo(-0.4, count=32768))
+    effect.params[0] = 1.0
+    output = effect.run(stereo(-0.4, count=131072))[::2]
+    return [next(i for i, value in enumerate(output) if value <= 0.4 - 0.6 * fraction)
+            for fraction in (0.05, 0.5, 0.9)]
+
+def auto_recapture_timing():
+    effect = Instance()
+    effect.params[5] = 0.0
+    effect.params[7] = 0.02
+    effect.params[8] = 1.0
+    effect.params[12] = 0.8
+    effect.run(stereo(0.5, count=16384))
+    effect.run(stereo(0.0, count=8192))
+    output = effect.run(stereo(-0.5, count=16384))[::2]
+    return [next(i for i, value in enumerate(output) if value <= 0.5 - fraction)
+            for fraction in (0.05, 0.5, 0.9)]
+
+def short_note_timing():
+    effect = Instance()
+    effect.params[5] = 0.0
+    effect.run(stereo(0.0, count=16384))
+    effect.run(stereo(0.4, count=440))
+    effect.params[0] = 0.0
+    output = effect.run(stereo(0.4, count=8192))[::2]
+    return crossing(output, 0.02)
+
+latch_timing, moment_timing, auto_times = manual_timing(0.0), manual_timing(0.01), auto_timing()
+auto_attack_times = auto_timing(True)
+recapture_default, recapture_gliss = recapture_timing(0.0), recapture_timing(0.5)
+auto_recap = auto_recapture_timing()
+short_note = short_note_timing()
+assert latch_timing[1] < 441, "Latch should reach 50% within 10 ms"
+assert manual_timing(0.0, 1.0)[1] < 441, "Layer must not slow the first Latch"
+assert moment_timing[1] > 7000, "Moment Speed must retain its slower fade"
+assert 8700 <= auto_times[0] <= 8710, "Auto must collect the selected post-onset window"
+assert recapture_default[1] < 441 < recapture_gliss[1], "Gliss must still slow the transition"
+assert 8700 < auto_recap[1] < 9000, "Auto recapture must wait for the new note and crossfade"
+assert short_note > 3000, "Short pre-trigger notes expose the history playback latency"
+checks.append("Latch onset is fast at the default Layer setting")
+
+def tempo_render(bpm, ticks):
+    effect = Instance()
+    effect.params[5] = 0.0
+    services = (C.c_size_t * 32)()
+    transport = (C.c_size_t * 8)()
+    services[0], services[31], services[22] = 0x5A4C5301, 0x5A4C53FF, C.addressof(effect.params)
+    transport[0], transport[4], transport[5] = 0x5A4D5401, ticks, bpm * 100
+    lib.frost_set_services(services)
+    lib.frost_set_transport(transport)
+    effect.run(stereo(0.4, count=16384))
+    effect.params[0] = 0.0
+    output = effect.run(stereo(0.0, count=8192))
+    lib.frost_set_services(None)
+    lib.frost_set_transport(None)
+    return output
+
+assert tempo_render(60, 3) == tempo_render(180, 77), \
+    "MIDI transport tempo and tick count must not quantize Frost's DSP"
+checks.append("MIDI tempo and transport tick count do not affect Frost onset")
+
 for gliss_value in (0.01, 0.5, 1.0):
     first_gliss = Instance()
     first_gliss.params[5] = 0.0
@@ -769,5 +859,11 @@ checks.append("Dry stereo and retained mono levels remain independent while froz
 print(json.dumps({
     "state_bytes": lib.frost_state_bytes(),
     "capture_length": lib.frost_capture_len(latch.ctx),
+    "timing_5_50_90_percent_samples": {
+        "latch": latch_timing, "moment": moment_timing, "auto_decay": auto_times,
+        "auto_attack": auto_attack_times, "latch_recapture": recapture_default,
+        "latch_recapture_gliss_50": recapture_gliss, "auto_recapture": auto_recap,
+        "latch_10ms_prenote_5_percent": short_note
+    },
     "checks": checks,
 }, indent=2))

@@ -252,7 +252,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
                                       (float)(RING_LEN - 1024u));
     if (capture_len > RING_LEN) capture_len = RING_LEN;
 
-    capture_fade = 0.005f + speed * 0.495f;
+    capture_fade = mode == 0u ? 0.005f : 0.005f + speed * 0.495f;
     attack_coeff = time_coeff(capture_fade);
     release_coeff = time_coeff(0.05f + speed * 1.45f);
     gliss_coeff = gliss <= 0.001f ? time_coeff(0.005f) :
