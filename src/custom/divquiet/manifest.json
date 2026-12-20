@@ -1,0 +1,19 @@
+{
+  "effect_name": "DivQuiet",
+  "display_name": "DivQuiet",
+  "comment": "Div0-inspired split routing with an independently adjustable left-channel downward expander; Dry R stays unprocessed for a sidechain.",
+  "audio_func_name": "Fx_DLY_DivQuiet",
+  "gid": 1,
+  "fxid": 962,
+  "fxid_version": "0.01",
+  "flags_byte": 1,
+  "materialize_init": true,
+  "params": [
+    {"name": "Left", "type": "knob", "max": 100, "default": 100, "comment": "Fx left level, 0 to 100 percent."},
+    {"name": "Right", "type": "knob", "max": 100, "default": 0, "comment": "Fx right level, 0 to 100 percent."},
+    {"name": "Thrs", "type": "knob", "max": 100, "default": 0, "comment": "Reduction threshold; zero disables reduction."},
+    {"name": "Decay", "type": "knob", "max": 100, "default": 50, "comment": "Time for reduction to close."},
+    {"name": "Depth", "type": "knob", "max": 100, "default": 80, "comment": "Maximum reduction, from 0 to approximately 40 dB."},
+    {"name": "Mix", "type": "knob", "max": 100, "default": 100, "comment": "Blend of original left Fx and reduced left Fx, before Left level."}
+  ]
+}
