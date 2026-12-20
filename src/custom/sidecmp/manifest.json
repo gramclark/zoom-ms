@@ -1,7 +1,7 @@
 {
   "effect_name": "SideCmp",
   "display_name": "Pump It",
-  "comment": "Sidechain compressor: compresses the Fx-buffer L signal using R as its detector. Output modes are Sum, Parallel, Comp L, 0Sum, 0Par, and 0Left. The 0 modes replace RTFM at the group boundary: they use Div0's Dry R signal as the sidechain and route compressed L plus R as a mono sum, separate L/R signals, or L only for a following effects group. Use Div0 first, then group 1, Pump It, and group 2; do not also use RTFM. Includes eight compressor-inspired responses, a fixed noise gate, linked output safety limiter, and live 0-24 dB gain-reduction meter. Intended for MS-70CDR 2.10 at 44.1 kHz.",
+  "comment": "Sidechain compressor: compresses the Fx-buffer L signal using R as its detector. Output modes are Sum, Parallel, Comp L, 0Sum, 0Par, and 0Left. The 0 modes replace RTFM at the group boundary: they use Div0's Dry R signal as the sidechain and route compressed L plus R as a mono sum, separate L/R signals, or L only for a following effects group. Use Div0 first, then group 1, Pump It, and group 2; do not also use RTFM. Includes eight compressor-inspired responses, a linked output safety limiter, and live 0-24 dB gain-reduction meter. Intended for MS-70CDR 2.10 at 44.1 kHz.",
   "audio_func_name": "Fx_DLY_SideCmp",
   "gid": 1,
   "fxid": 947,
