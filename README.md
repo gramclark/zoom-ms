@@ -141,13 +141,8 @@ PUMP IT. When Ratio is at maximum, the L signal will be hard ducked to zero.
 Threshold (`Thrs`), Attack (`Atk`), Release (`Rel`) and Makeup (`MkUp`) params
 behave as standard for compressors.
 
-Pump It also applies a fixed noise gate to the compressed L path for all
-voices. It detects the L input before compression and smoothly reduces quiet
-input, with up to about 26 dB of attenuation between notes. It does not remove
-hum while playing, cannot close on hum louder than its fixed threshold, and
-may shorten quiet decays. The R signal is not gated and can still be heard in
-Sum and Parallel modes. The existing output limiter remains responsible for
-preventing digital overs.
+Pump It has no noise gate or hum cancellation. The output limiter still caps
+peaks; compression and makeup gain can make input noise more audible.
 
 Users can choose a compressor model with the `Type` setting: Optical, FET,
 Vari-Mu, VCA, Neve, `SPVin` (Vintage-inspired), `Soul2` (Nano-inspired), or
