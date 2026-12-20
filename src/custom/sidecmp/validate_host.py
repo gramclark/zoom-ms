@@ -44,8 +44,6 @@ subprocess.run([sys.executable, str(HERE / "build.py"), "--art-only"], check=Tru
     "  return !!(s->z.frame[(y >> 3u) * ZV_W + x] & (1u << (y & 7u)));\n"
     "}\n"
     "float sidecmp_gr_meter(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((SideCmpState *)d[0])->gr_meter; }\n"
-    "float sidecmp_noise_gain(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((SideCmpState *)d[0])->noise_gain; }\n"
-    "float sidecmp_noise_gate_target(float level) { return noise_gate_target(level); }\n"
     "int sidecmp_model_label(unsigned value, char *out) { return ZDL_GetLabel_4(value, out); }\n"
     "float sidecmp_nano_attack_seconds(float value) { return nano_attack_seconds(value); }\n"
     "float sidecmp_color_stage(float x, unsigned model, float reduction) { return color_stage(x, model, reduction); }\n"
@@ -83,10 +81,6 @@ lib.sidecmp_frame_pixel.argtypes = [C.POINTER(C.c_size_t), C.c_uint, C.c_uint]
 lib.sidecmp_frame_pixel.restype = C.c_int
 lib.sidecmp_gr_meter.argtypes = [C.POINTER(C.c_size_t)]
 lib.sidecmp_gr_meter.restype = C.c_float
-lib.sidecmp_noise_gain.argtypes = [C.POINTER(C.c_size_t)]
-lib.sidecmp_noise_gain.restype = C.c_float
-lib.sidecmp_noise_gate_target.argtypes = [C.c_float]
-lib.sidecmp_noise_gate_target.restype = C.c_float
 lib.sidecmp_nano_attack_seconds.argtypes = [C.c_float]
 lib.sidecmp_nano_attack_seconds.restype = C.c_float
 lib.sidecmp_color_stage.argtypes = [C.c_float, C.c_uint, C.c_float]
@@ -431,46 +425,20 @@ assert lib.sidecmp_color_stage(0.5, 6, 1.0) > (
 )
 checks.append("Soul2 has a stronger nonlinear color stage than the clean VCA model")
 
-assert abs(lib.sidecmp_noise_gate_target(0.002) - 0.05) < 1e-5
-assert abs(lib.sidecmp_noise_gate_target(0.008) - 1.0) < 1e-5
-assert abs(lib.sidecmp_noise_gate_target(0.005) - 0.525) < 0.002
+quiet_frames = 44104
 for model in range(8):
-    gate = Instance()
-    gate.params[9] = model * 0.01
-    gate.params[10] = 0.01
-    gated_output = gate.run(stereo([0.0002] * frames, key_silent))
-    assert lib.sidecmp_noise_gain(gate.ctx) < 0.8
-    gated_tail = sum(abs(gated_output[2 * i])
-                     for i in range(frames - 1024, frames)) / 1024
-    assert gated_tail < 0.0002 * 0.8, (model, gated_tail)
-
-gate_open = Instance()
-gate_open.run(stereo(program, key_silent))
-assert lib.sidecmp_noise_gain(gate_open.ctx) > 0.99
-checks.append("gate smoothly attenuates low-level input across all eight voices")
-checks.append("gate opens for normal-level signals")
-
-hum_frames = 44104
-hum = [0.003 * math.sin(2 * math.pi * 60 * i / 44100) for i in range(hum_frames)]
-silent = [0.0] * hum_frames
-hum_gate = Instance()
-hum_gate.params[10] = 0.01
-hum_out = hum_gate.run(stereo(hum, silent))
-assert lib.sidecmp_noise_gain(hum_gate.ctx) < 0.25
-assert max(abs(hum_out[2 * i]) for i in range(hum_frames - 4416, hum_frames)) < 0.00075
-checks.append("a -50 dBFS peak 60 Hz hum is attenuated between notes")
-
-hum_gate.run(stereo([0.1] * frames, key_silent))
-assert lib.sidecmp_noise_gain(hum_gate.ctx) > 0.99
-hum_gate.run(stereo([0.0002] * 8, [0.0] * 8))
-assert lib.sidecmp_noise_gain(hum_gate.ctx) > 0.98
-checks.append("gate reopens for playing and closes gradually to preserve decays")
-
-right_hum = Instance()
-right_hum.params[10] = 0.01
-right_out = right_hum.run(stereo(silent, hum))
-assert max(abs(right_out[2 * i + 1] - hum[i]) for i in range(hum_frames)) < 1e-7
-checks.append("parallel R path is not gated")
+    quiet = Instance()
+    quiet.params[9] = model * 0.01
+    quiet.params[10] = 0.01
+    quiet_output = quiet.run(stereo([0.0002] * quiet_frames, [0.0] * quiet_frames))
+    tail = [quiet_output[2 * i] for i in range(quiet_frames - 4096, quiet_frames)]
+    mean = sum(tail) / len(tail)
+    if model == 7:
+        assert 0.00022 < mean < 0.0004, (model, mean)
+    else:
+        assert abs(mean - 0.0002) < 0.00001, (model, mean)
+    assert max(abs(quiet_output[2 * i + 1]) for i in range(quiet_frames)) < 1e-7
+checks.append("quiet L signals pass without noise-gate attenuation in all voices")
 
 soul2_preset = Instance()
 soul2_preset.params[5] = 0.80
