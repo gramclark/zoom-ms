@@ -3,11 +3,12 @@
 #include "zvis.h"
 #include "zoom_params.h"
 
-#define MAGIC 0x50494649u
+#define MAGIC 0x5049464Au
 #define SR 44100.0f
 #define FXID 470u
 #define RING_LEN 16384u
-#define RING_MASK (RING_LEN - 1u)
+#define HISTORY_LEN (RING_LEN / 2u)
+#define RING_MASK (HISTORY_LEN - 1u)
 #define NO_RING 3u
 #define OUTPUT_CEILING 0.95f
 #define DOUBLE_TAP_SAMPLES 13230u
@@ -15,7 +16,8 @@
 #define RELEASE_GUARD_BLOCKS 128u
 
 typedef struct {
-    unsigned start, length, pos;
+    unsigned start, length, pos, overlap;
+    float overlap_scale, layer_gain;
 } FrostCapture;
 
 typedef struct {
@@ -25,8 +27,8 @@ typedef struct {
     unsigned physical_down, physical_mode, release_guard, tap_age;
     unsigned hide_knobs;
     FrostCapture capture[3];
-    float sustain_gain, filtered, ring_env, limit_gain;
-    float gliss_morph, layer_gain;
+    float sustain_gain, ring_env, limit_gain;
+    float gliss_morph;
     float ring[3][RING_LEN];
 } FrostState;
 
@@ -92,12 +94,13 @@ static inline float time_coeff(float seconds)
 }
 
 ZOOM_ALWAYS_INLINE(start_capture)
-static inline void start_capture(FrostState *st, unsigned length, float gliss,
-                                 float speed, unsigned mode, unsigned ad_mode)
+static inline void start_capture(FrostState *st, unsigned length, float speed,
+                                 unsigned mode, unsigned ad_mode)
 {
     unsigned previous, captured;
     FrostCapture *c;
     if (!st->live_count) return;
+    length /= 2u;
     if (length > st->live_count) length = st->live_count;
     previous = st->frozen ? st->held_ring : NO_RING;
     captured = st->live_ring;
@@ -105,6 +108,10 @@ static inline void start_capture(FrostState *st, unsigned length, float gliss,
     c->start = (st->live_pos - length) & RING_MASK;
     c->length = length;
     c->pos = 0u;
+    c->overlap = length >= 16u ? length / 4u : 0u;
+    if (c->overlap > 512u) c->overlap = 512u;
+    c->overlap_scale = c->overlap ? recip_approx_pos((float)c->overlap) : 0.0f;
+    c->layer_gain = previous != NO_RING && mode == 0u ? speed : 0.0f;
     st->old_ring = previous;
     st->held_ring = captured;
     /* Keep both captured rings intact while the remaining ring records. */
@@ -112,10 +119,10 @@ static inline void start_capture(FrostState *st, unsigned length, float gliss,
                     3u - captured - previous;
     st->live_pos = 0u;
     st->live_count = 0u;
-    st->gliss_morph = previous != NO_RING && gliss > 0.001f ? 0.0f : 1.0f;
-    st->layer_gain = previous != NO_RING && mode == 0u ? speed : 0.0f;
+    st->gliss_morph = previous != NO_RING ? 0.0f : 1.0f;
     st->frozen = 1u;
-    st->sustain_gain = mode == 2u && !ad_mode ? 1.0f : 0.0f;
+    if (previous == NO_RING || mode == 2u)
+        st->sustain_gain = mode == 2u && !ad_mode ? 1.0f : 0.0f;
     if (mode == 2u) st->auto_armed = 0u;
 }
 
@@ -123,20 +130,33 @@ ZOOM_ALWAYS_INLINE(read_capture)
 static inline float read_capture(FrostState *st, unsigned index)
 {
     FrostCapture *c = &st->capture[index];
-    float sample = st->ring[index][(c->start + c->pos) & RING_MASK];
-    if (++c->pos >= c->length) c->pos = 0u;
+    unsigned at = (c->start + c->pos) & RING_MASK;
+    float sample = st->ring[index][at];
+    unsigned fade_start = c->length - c->overlap;
+    if (c->layer_gain > 0.0f)
+        sample += c->layer_gain * st->ring[index][HISTORY_LEN + at];
+    if (c->overlap && c->pos >= fade_start) {
+        unsigned offset = c->pos - fade_start;
+        unsigned next_at = (c->start + offset) & RING_MASK;
+        float next = st->ring[index][next_at];
+        float blend = (float)offset * c->overlap_scale;
+        if (c->layer_gain > 0.0f)
+            next += c->layer_gain * st->ring[index][HISTORY_LEN + next_at];
+        sample += blend * (next - sample);
+    }
+    if (++c->pos >= c->length) c->pos = c->overlap;
     return sample;
 }
 
 ZOOM_ALWAYS_INLINE(latch_stomp)
-static inline void latch_stomp(FrostState *st, unsigned length, float gliss, float speed,
+static inline void latch_stomp(FrostState *st, unsigned length, float speed,
                                unsigned ad_mode)
 {
     if (st->frozen && st->tap_age <= DOUBLE_TAP_SAMPLES) {
         st->frozen = 0u;
         st->tap_age = DOUBLE_TAP_SAMPLES + 1u;
     } else if (st->live_count) {
-        start_capture(st, length, gliss, speed, 0u, ad_mode);
+        start_capture(st, length, speed, 0u, ad_mode);
         st->tap_age = 0u;
     }
 }
@@ -182,7 +202,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
     FrostState *st;
     unsigned int *info = _Fx_DLY_Frost_Info;
     float dry_level, effect_level, speed, gliss, sens, attack_coeff, release_coeff;
-    float gliss_coeff, peak, filtered_target, capture_fade;
+    float gliss_coeff, peak, capture_fade;
     unsigned i, manual, mode, ad_mode, capture_len, switch_on, physical, auto_hold;
 
     *magic_dst = *magic_src;
@@ -212,11 +232,9 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         st->tap_age = DOUBLE_TAP_SAMPLES + 1u;
         st->switch_on = params[0] >= 0.5f ? 1u : 0u;
         st->sustain_gain = 0.0f;
-        st->filtered = 0.0f;
         st->ring_env = 0.0f;
         st->limit_gain = 1.0f;
         st->gliss_morph = 1.0f;
-        st->layer_gain = 0.0f;
         st->hide_knobs = info[3] == 128u && info[4] == 64u && zv_fw_ok();
     }
     zv_hide_knob_boxes_if_supported(st->hide_knobs, (const uintptr_t *)info);
@@ -237,7 +255,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
     capture_fade = 0.005f + speed * 0.495f;
     attack_coeff = time_coeff(capture_fade);
     release_coeff = time_coeff(0.05f + speed * 1.45f);
-    gliss_coeff = gliss <= 0.001f ? 1.0f :
+    gliss_coeff = gliss <= 0.001f ? time_coeff(0.005f) :
                   time_coeff(0.02f + gliss * gliss * 2.0f);
 
     switch_on = params[0] >= 0.75f ? 1u :
@@ -262,12 +280,12 @@ void Fx_DLY_Frost(uintptr_t *ctx)
                 st->physical_down = 1u;
                 st->physical_mode = mode;
                 st->release_guard = 0u;
-                if (mode == 0u) latch_stomp(st, capture_len, gliss, speed, ad_mode);
-                else if (mode == 1u) start_capture(st, capture_len, gliss, speed, mode, ad_mode);
+                if (mode == 0u) latch_stomp(st, capture_len, speed, ad_mode);
+                else if (mode == 1u) start_capture(st, capture_len, speed, mode, ad_mode);
             } else if (!st->release_guard) {
-                if (mode == 0u) latch_stomp(st, capture_len, gliss, speed, ad_mode);
+                if (mode == 0u) latch_stomp(st, capture_len, speed, ad_mode);
                 else if (st->frozen) st->frozen = 0u;
-                else start_capture(st, capture_len, gliss, speed, mode, ad_mode);
+                else start_capture(st, capture_len, speed, mode, ad_mode);
             }
         }
     }
@@ -280,7 +298,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
     if (manual != st->manual_switch) {
         st->manual_switch = manual;
         if (manual && mode != 2u) {
-            start_capture(st, capture_len, gliss, speed, mode, ad_mode);
+            start_capture(st, capture_len, speed, mode, ad_mode);
         } else if (!manual && mode == 1u &&
                    !(st->physical_down && st->physical_mode == 1u)) {
             st->frozen = 0u;
@@ -292,13 +310,14 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         float left = fx[i], right = fx[i + 8u];
         float mono = 0.5f * (left + right);
         float abs_mono = mono < 0.0f ? -mono : mono;
-        float wet, target, sample, from_sample, to_sample;
+        float wet, target, sample = 0.0f, from_sample, to_sample;
+        unsigned record_ring = st->live_ring, record_pos = st->live_pos;
 
         st->ring_env += (abs_mono > st->ring_env ? 0.35f : 0.002f) *
                         (abs_mono - st->ring_env);
         st->ring[st->live_ring][st->live_pos] = mono;
         st->live_pos = (st->live_pos + 1u) & RING_MASK;
-        if (st->live_count < RING_LEN) ++st->live_count;
+        if (st->live_count < HISTORY_LEN) ++st->live_count;
 
         if (mode == 2u && sens >= 0.05f && !auto_hold) {
             float threshold = 0.08f + (1.0f - sens) * 0.72f;
@@ -309,7 +328,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
                 st->auto_armed = 0u;
             }
             if (st->auto_pending && --st->auto_pending == 0u)
-                start_capture(st, st->auto_length, gliss, speed, mode, ad_mode);
+                start_capture(st, st->auto_length, speed, mode, ad_mode);
             if (st->ring_env < threshold * 0.35f) st->auto_armed = 1u;
         } else {
             st->auto_pending = 0u;
@@ -321,10 +340,8 @@ void Fx_DLY_Frost(uintptr_t *ctx)
                 sample = to_sample;
             } else {
                 from_sample = read_capture(st, st->old_ring);
-                if (gliss <= 0.001f) st->gliss_morph = 1.0f;
-                else st->gliss_morph += gliss_coeff * (1.0f - st->gliss_morph);
-                sample = from_sample + st->gliss_morph *
-                         (to_sample + st->layer_gain * from_sample - from_sample);
+                st->gliss_morph += gliss_coeff * (1.0f - st->gliss_morph);
+                sample = from_sample + st->gliss_morph * (to_sample - from_sample);
             }
 
             target = 1.0f;
@@ -342,14 +359,15 @@ void Fx_DLY_Frost(uintptr_t *ctx)
                                     (target - st->sustain_gain);
             }
             wet = sample * st->sustain_gain;
-
-            filtered_target = wet;
-            st->filtered += gliss_coeff * (filtered_target - st->filtered);
-            wet = st->filtered;
         } else {
             wet = 0.0f;
             st->sustain_gain += release_coeff * (0.0f - st->sustain_gain);
         }
+
+        /* Record the internal sustained layer, never the routed effect output. */
+        if (sample > 1.0f) sample = 1.0f;
+        if (sample < -1.0f) sample = -1.0f;
+        st->ring[record_ring][HISTORY_LEN + record_pos] = sample;
 
         fx[i] = left * dry_level + wet * effect_level;
         fx[i + 8u] = right * dry_level + wet * effect_level;

@@ -136,6 +136,40 @@ def stereo(value, left=None, right=None, count=frames):
 def rms(samples):
     return math.sqrt(sum(x * x for x in samples) / len(samples))
 
+def tone(frequency, count, amplitude=0.25, start=0):
+    return [amplitude * math.sin(2 * math.pi * frequency * i / 44100)
+            for i in range(start, start + count)]
+
+def stereo_samples(samples):
+    return [v for sample in samples for v in (sample, sample)]
+
+for gliss_value in (0.01, 0.5, 1.0):
+    first_gliss = Instance()
+    first_gliss.params[5] = 0.0
+    first_gliss.params[8] = 0.0
+    first_gliss.params[9] = gliss_value
+    first_gliss.run(stereo_samples(tone(440, 16384)))
+    first_gliss.params[11] = 0.01
+    output = first_gliss.run(stereo(0.0, count=32768))[::2]
+    assert rms(output[-8192:]) > 0.12, \
+        f"Gliss {gliss_value} must not filter out the first captured tone"
+checks.append("Nonzero Gliss preserves the audible first capture at every setting")
+
+onset = Instance()
+onset.params[5] = 0.0
+onset.params[8] = 0.0
+onset.params[13] = 1.0
+history = tone(220, 16384)
+history[100] = 0.9
+onset.run(stereo_samples(history))
+onset.params[11] = 0.01
+output = onset.run(stereo(0.0, count=65536))[::2]
+assert max(abs(x) for x in output[16384:]) < 0.4, \
+    "An old pick transient must not repeat throughout the sustained loop"
+assert max(abs(b-a) for a, b in zip(output[16384:], output[16385:])) < 0.12, \
+    "The sustained waveform must not have hard loop-boundary discontinuities"
+checks.append("Sustain omits earlier attacks and crossfades loop boundaries")
+
 idle = Instance()
 idle.params[0] = 0
 idle_out = idle.run(stereo(0.25, 0.25, -0.25))
@@ -220,15 +254,16 @@ assert rms(latched[20000:24000]) > 0.15
 assert rms(latched[44000:48000]) > 0.15
 assert max(latched[44000:48000]) - min(latched[44000:48000]) > 0.4
 length = lib.frost_capture_len(latch.ctx)
-assert max(abs(latched[i] - latched[i + length]) for i in range(30000, 33000)) < 1e-5
-checks.append("Frz=1 captures an unchanged audible waveform for over one second")
+period = length - min(length // 4, 512)
+assert max(abs(latched[i] - latched[i + period]) for i in range(30000, 33000)) < 1e-5
+checks.append("Frz=1 captures an audible, stable sustain for over one second")
 
 latch.params[11] = 0.0
 latch.run(stereo(0.10, count=8))
 assert lib.frost_is_frozen(latch.ctx) == 1
 checks.append("Latch holds after Frz returns to 0")
 
-for knob, expected in ((0.0, 1024), (1.0, 16384)):
+for knob, expected in ((0.0, 512), (1.0, 8192)):
     boundary = Instance()
     boundary.params[13] = knob
     boundary.run(stereo(0.25, count=16384))
@@ -262,6 +297,23 @@ def correlation(samples, frequency):
                    for i, sample in enumerate(samples))) + abs(
         sum(sample * math.cos(2 * math.pi * frequency * i / 44100)
             for i, sample in enumerate(samples)))
+
+gliss_tones = Instance()
+gliss_tones.params[5] = 0.0
+gliss_tones.params[8] = 0.0
+gliss_tones.params[9] = 0.5
+gliss_tones.run(stereo_samples(tone(229.6875, 16384)))
+gliss_tones.params[11] = 0.01
+gliss_tones.run(stereo_samples(tone(229.6875, 16384, start=16384)))
+gliss_tones.params[11] = 0.0
+gliss_tones.run(stereo_samples(tone(459.375, 16384)))
+gliss_tones.params[11] = 0.01
+transition = gliss_tones.run(stereo(0.0, count=131072))[::2]
+assert rms(transition[:4096]) > 0.1 and rms(transition[-8192:]) > 0.1
+assert correlation(transition[:8192], 229.6875) > correlation(transition[:8192], 459.375)
+assert correlation(transition[-8192:], 459.375) > 5 * correlation(transition[-8192:], 229.6875)
+checks.append("Gliss keeps both musical captures audible while transitioning")
+
 assert rms(recaptured) > 0.3
 assert correlation(recaptured, 440) > 4 * correlation(recaptured, 220), \
     "A later Auto onset must replace the earlier capture"
@@ -288,7 +340,7 @@ pending.params[13] = 0.0
 pending.run(stereo(0.5, count=8192))
 assert not lib.frost_is_frozen(pending.ctx), "An in-progress Auto window must keep its original length"
 pending.run(stereo(0.5, count=8192))
-assert lib.frost_capture_len(pending.ctx) == 16384
+assert lib.frost_capture_len(pending.ctx) == 8192
 checks.append("Auto keeps the capture length selected at the onset")
 
 moment = Instance()
@@ -349,7 +401,7 @@ auto_stomp.params[7] = 0.02
 auto_stomp.params[12] = 0.5
 auto_stomp.params[0] = 0.0
 auto_stomp.run(stereo(0.5, count=8))
-assert lib.frost_capture_len(auto_stomp.ctx) == 8192
+assert lib.frost_capture_len(auto_stomp.ctx) == 4352
 checks.append("An Auto-mode stomp does not immediately recapture a one-sample buffer")
 
 def auto_envelope(ad):
@@ -663,6 +715,39 @@ layer_gliss.params[9] = 0.0
 layered = layer_gliss.run(stereo(0.1, count=65536))
 assert abs(layered[-2] - 0.2) < 0.01, "Gliss must not discard the selected Latch layer"
 checks.append("Latch layering is retained when Gliss is used")
+
+stack_frequencies = (229.6875, 344.53125, 459.375)
+for speed, minimum in ((0.0, False), (1.0, True)):
+    stack = Instance()
+    stack.params[5] = 0.0
+    stack.params[8] = speed
+    stack.params[13] = 1.0
+    for frequency in stack_frequencies:
+        stack.params[11] = 0.0
+        stack.run(stereo_samples(tone(frequency, 16384, 0.12)))
+        stack.params[11] = 0.01
+        stack.run(stereo_samples(tone(frequency, 16384, 0.12, 16384)))
+    stacked = stack.run(stereo(0.0, count=32768))[::2][-16384:]
+    first = correlation(stacked, stack_frequencies[0])
+    last = correlation(stacked, stack_frequencies[2])
+    assert last > 200
+    if minimum:
+        assert first > 150, "Maximum Layer must retain the first of three captures"
+        assert correlation(stacked, stack_frequencies[1]) > 150, \
+            "Maximum Layer must retain the middle capture"
+    else:
+        assert first < last * 0.1, "Minimum Layer must replace prior captures"
+checks.append("Three captures retain or replace earlier tones according to Layer")
+
+def auto_sensitivity(sens):
+    effect = Instance()
+    effect.params[7] = 0.02
+    effect.params[12] = sens
+    effect.run(stereo(0.20, count=16384))
+    return bool(lib.frost_is_frozen(effect.ctx))
+
+assert auto_sensitivity(0.9) and not auto_sensitivity(0.1)
+checks.append("Auto sensitivity changes whether a quiet note triggers capture")
 
 levels = Instance()
 levels.params[5] = 0.25
