@@ -37,6 +37,7 @@ assert len(selection_art) == 1024 and any(selection_art)
     "unsigned frost_state_bytes(void) { return sizeof(FrostState); }\n"
     "unsigned frost_is_frozen(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((FrostState *)d[0])->frozen; }\n"
     "unsigned frost_capture_len(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; FrostState *s=(FrostState *)d[0]; return s->held_ring == NO_RING ? 0u : s->capture[s->held_ring].length; }\n"
+    "unsigned frost_capture_overlap(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; FrostState *s=(FrostState *)d[0]; return s->held_ring == NO_RING ? 0u : s->capture[s->held_ring].overlap; }\n"
     "unsigned frost_held_ring(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((FrostState *)d[0])->held_ring; }\n"
     "float frost_ring_env(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((FrostState *)d[0])->ring_env; }\n"
     "void frost_render(uintptr_t *ctx, const float *input, float *output, unsigned n) {\n"
@@ -66,6 +67,8 @@ lib.frost_is_frozen.argtypes = [C.POINTER(C.c_size_t)]
 lib.frost_is_frozen.restype = C.c_uint
 lib.frost_capture_len.argtypes = [C.POINTER(C.c_size_t)]
 lib.frost_capture_len.restype = C.c_uint
+lib.frost_capture_overlap.argtypes = [C.POINTER(C.c_size_t)]
+lib.frost_capture_overlap.restype = C.c_uint
 lib.frost_held_ring.argtypes = [C.POINTER(C.c_size_t)]
 lib.frost_held_ring.restype = C.c_uint
 lib.frost_ring_env.argtypes = [C.POINTER(C.c_size_t)]
@@ -385,7 +388,7 @@ assert rms(latched[20000:24000]) > 0.15
 assert rms(latched[44000:48000]) > 0.15
 assert max(latched[44000:48000]) - min(latched[44000:48000]) > 0.4
 length = lib.frost_capture_len(latch.ctx)
-period = length - min(length // 4, 512)
+period = length - lib.frost_capture_overlap(latch.ctx)
 assert max(abs(latched[i] - latched[i + period]) for i in range(30000, 33000)) < 1e-5
 checks.append("Frz=1 captures an audible, stable sustain for over one second")
 
@@ -402,6 +405,39 @@ for knob, expected in ((0.0, 512), (1.0, 8192)):
     boundary.run(stereo(0.25, count=8))
     assert lib.frost_capture_len(boundary.ctx) == expected
 checks.append("Capture length reaches both knob endpoints")
+
+for frequencies, onset in (((220,), 9000), ((110, 138.59, 164.81), 9000)):
+    smooth = Instance()
+    smooth.params[5] = 0.0
+    smooth.params[8] = 0.0
+    smooth.params[13] = 1.0
+    history = [
+        (0.1 + (0.5 * math.exp(-(i - onset) / 140) if i >= onset else 0))
+        * sum(math.sin(2 * math.pi * f * i / 44100) for f in frequencies)
+        / len(frequencies)
+        for i in range(16384)
+    ]
+    smooth.run(stereo_samples(history))
+    smooth.params[11] = 0.01
+    retained = smooth.run(stereo(0.0, count=32768))[::2][8192:]
+    windows = [rms(retained[i:i + 256]) for i in range(0, len(retained) - 255, 256)]
+    assert rms(retained) > (0.05 if len(frequencies) == 1 else 0.03), \
+        "Crossfading must retain an audible note or chord"
+    assert max(windows) / statistics.median(windows) < 2.3, \
+        "Overlapping the captured attack should reduce its repeated amplitude spike"
+checks.append("Longer capture overlap softens selected repeated note and chord attacks")
+
+for frequency in (82.41, 146.83):
+    smooth = Instance()
+    smooth.params[5] = 0.0
+    smooth.params[8] = 0.0
+    smooth.params[13] = 1.0
+    smooth.run(stereo_samples(tone(frequency, 16384, 0.1)))
+    smooth.params[11] = 0.01
+    retained = smooth.run(stereo(0.0, count=32768))[::2][8192:]
+    windows = [rms(retained[i:i + 512]) for i in range(0, len(retained) - 511, 512)]
+    assert min(windows) > 0.055, "Phase-matched overlap must not fade out a steady low note"
+checks.append("Phase matching prevents deep overlap cancellations in steady low notes")
 
 auto_note = Instance()
 auto_note.params[5] = 0.0
