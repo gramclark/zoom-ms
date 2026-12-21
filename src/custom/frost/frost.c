@@ -3,7 +3,7 @@
 #include "zvis.h"
 #include "zoom_params.h"
 
-#define MAGIC 0x5049464Au
+#define MAGIC 0x5049464Du
 #define SR 44100.0f
 #define FXID 470u
 #define RING_LEN 16384u
@@ -26,6 +26,8 @@ typedef struct {
     unsigned auto_pending, auto_length, led_tick;
     unsigned physical_down, physical_mode, release_guard, tap_age;
     unsigned hide_knobs;
+    unsigned scan_ring, scan_next, scan_best;
+    float scan_best_error;
     FrostCapture capture[3];
     float sustain_gain, ring_env, limit_gain;
     float gliss_morph;
@@ -109,9 +111,12 @@ static inline void start_capture(FrostState *st, unsigned length, float speed,
     c->length = length;
     c->pos = 0u;
     c->overlap = length >= 16u ? length / 4u : 0u;
-    if (c->overlap > 512u) c->overlap = 512u;
     c->overlap_scale = c->overlap ? recip_approx_pos((float)c->overlap) : 0.0f;
     c->layer_gain = previous != NO_RING && mode == 0u ? speed : 0.0f;
+    st->scan_ring = length >= 4096u ? captured : NO_RING;
+    st->scan_next = 0u;
+    st->scan_best = c->overlap;
+    st->scan_best_error = 1.0e30f;
     st->old_ring = previous;
     st->held_ring = captured;
     /* Keep both captured rings intact while the remaining ring records. */
@@ -124,6 +129,42 @@ static inline void start_capture(FrostState *st, unsigned length, float speed,
     if (previous == NO_RING || mode == 2u)
         st->sustain_gain = mode == 2u && !ad_mode ? 1.0f : 0.0f;
     if (mode == 2u) st->auto_armed = 0u;
+}
+
+ZOOM_ALWAYS_INLINE(refine_overlap)
+static inline void refine_overlap(FrostState *st)
+{
+    /* Spread the phase-match search across callbacks before playback reaches the fade. */
+    unsigned candidate, k, index = st->scan_ring;
+    float error = 0.0f;
+    FrostCapture *c;
+    if (index == NO_RING) return;
+    c = &st->capture[index];
+    if (c->pos >= c->length - (c->length / 4u + 512u)) {
+        st->scan_ring = NO_RING;
+        return;
+    }
+    candidate = c->length / 4u - 512u + st->scan_next * 16u;
+    for (k = 0u; k < 32u; ++k) {
+        unsigned offset = (candidate * k) >> 5;
+        unsigned a = (c->start + offset) & RING_MASK;
+        unsigned b = (c->start + c->length - candidate + offset) & RING_MASK;
+        float difference = st->ring[index][a] - st->ring[index][b];
+        if (c->layer_gain > 0.0f)
+            difference += c->layer_gain *
+                          (st->ring[index][HISTORY_LEN + a] -
+                           st->ring[index][HISTORY_LEN + b]);
+        error += difference * difference;
+    }
+    if (error < st->scan_best_error) {
+        st->scan_best_error = error;
+        st->scan_best = candidate;
+    }
+    if (++st->scan_next == 65u) {
+        c->overlap = st->scan_best;
+        c->overlap_scale = recip_approx_pos((float)c->overlap);
+        st->scan_ring = NO_RING;
+    }
 }
 
 ZOOM_ALWAYS_INLINE(read_capture)
@@ -236,6 +277,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         st->limit_gain = 1.0f;
         st->gliss_morph = 1.0f;
         st->hide_knobs = info[3] == 128u && info[4] == 64u && zv_fw_ok();
+        st->scan_ring = NO_RING;
     }
     zv_hide_knob_boxes_if_supported(st->hide_knobs, (const uintptr_t *)info);
 
@@ -306,6 +348,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
     }
     auto_hold = manual || (st->physical_down && st->physical_mode == 2u);
 
+    refine_overlap(st);
     for (i = 0u; i < 8u; ++i) {
         float left = fx[i], right = fx[i + 8u];
         float mono = 0.5f * (left + right);

@@ -71,9 +71,12 @@ For automatic capture, leave `Frz` Off: On suspends detection even when
 earlier Frost builds; higher settings may capture background noise, so lower
 `Sens` if needed.
 
-`Len` selects a recent 12–186 ms sustain segment at 44.1 kHz. Loop boundaries
-are crossfaded to reduce clicks; an attack within the selected segment can
-still repeat. Immediately after loading or a capture, only the history
+`Len` selects a recent 12–186 ms sustain segment at 44.1 kHz. Around the final
+quarter of each segment is crossfaded with its beginning, softening some repeated
+attacks. Longer segments use a bounded phase-match search to reduce cancellation.
+This shortens the playback cycle; attacks can still repeat, and overlapping
+can alter pitch and level.
+Immediately after loading or a capture, only the history
 collected since then is available. Auto waits 23–371 ms after detecting a note
 before capturing, so the selected segment favors the later sustain.
 Manual capture reads the already-recorded segment from its beginning: if the
