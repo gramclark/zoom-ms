@@ -320,7 +320,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         if (st->live_count < HISTORY_LEN) ++st->live_count;
 
         if (mode == 2u && sens >= 0.05f && !auto_hold) {
-            float threshold = 0.08f + (1.0f - sens) * 0.72f;
+            float threshold = 0.012f + (1.0f - sens) * 0.34f;
             if (st->auto_armed && st->ring_env > threshold) {
                 /* Fill the capture window after onset, not with pre-note silence. */
                 st->auto_length = capture_len;

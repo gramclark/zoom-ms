@@ -3,6 +3,7 @@
 import ctypes as C
 import json
 import math
+import statistics
 import subprocess
 from pathlib import Path
 
@@ -260,6 +261,46 @@ assert max(abs(b-a) for a, b in zip(output[16384:], output[16385:])) < 0.12, \
     "The sustained waveform must not have hard loop-boundary discontinuities"
 checks.append("Sustain omits earlier attacks and crossfades loop boundaries")
 
+quiet_auto = Instance()
+quiet_auto.params[5] = 0.0
+quiet_auto.params[7] = 0.02
+quiet_auto.params[8] = 1.0
+quiet_auto.params[12] = 1.0
+quiet_auto.run(stereo(0.0, count=16384))
+quiet_auto.run(stereo_samples(tone(220, 16384, 0.08)))
+assert lib.frost_is_frozen(quiet_auto.ctx), \
+    "Auto at maximum sensitivity must trigger on an 0.08-peak sine"
+quiet_auto_out = quiet_auto.run(stereo(0.0, count=16384))[::2]
+assert rms(quiet_auto_out) > 0.025, "Auto must retain audible quiet input"
+checks.append("Maximum Auto sensitivity captures quiet musical notes")
+
+auto_control = Instance()
+auto_control.params[5] = 0.0
+auto_control.params[7] = 0.02
+auto_control.params[8] = 1.0
+auto_control.params[11] = 0.01
+auto_control.params[12] = 1.0
+auto_control.run(stereo_samples(tone(220, 16384, 0.08)))
+assert not lib.frost_is_frozen(auto_control.ctx), "Frz On must hold Auto, not capture"
+auto_control.params[11] = 0.0
+auto_control.run(stereo(0.0, count=8192))
+auto_control.run(stereo_samples(tone(220, 16384, 0.08)))
+first_auto_ring = lib.frost_held_ring(auto_control.ctx)
+assert lib.frost_is_frozen(auto_control.ctx) and first_auto_ring != 3
+auto_control.run(stereo(0.0, count=8192))
+auto_control.run(stereo_samples(tone(440, 16384, 0.08)))
+assert lib.frost_held_ring(auto_control.ctx) != first_auto_ring, \
+    "Auto must recapture a second quiet note after silence"
+assert rms(auto_control.run(stereo(0.0, count=8192))) > 0.025
+checks.append("Frz hold suppresses Auto and release allows two quiet notes to capture")
+
+auto_noise = Instance()
+auto_noise.params[7] = 0.02
+auto_noise.params[12] = 1.0
+auto_noise.run(stereo_samples(tone(60, 16384, 0.004)))
+assert not lib.frost_is_frozen(auto_noise.ctx), "Low-level hum should not trigger Auto"
+checks.append("Maximum Auto sensitivity ignores a 0.004-peak hum")
+
 idle = Instance()
 idle.params[0] = 0
 idle_out = idle.run(stereo(0.25, 0.25, -0.25))
@@ -387,6 +428,30 @@ def correlation(samples, frequency):
                    for i, sample in enumerate(samples))) + abs(
         sum(sample * math.cos(2 * math.pi * frequency * i / 44100)
             for i, sample in enumerate(samples)))
+
+def sustain_diagnostic(frequencies):
+    effect = Instance()
+    effect.params[5], effect.params[8], effect.params[13] = 0.0, 0.0, 1.0
+    history = []
+    for i in range(16384):
+        amplitude = 0.1
+        if i >= 12000:
+            amplitude += 0.5 * math.exp(-(i - 12000) / 140)
+        history.append(amplitude * sum(math.sin(2 * math.pi * f * i / 44100)
+                                       for f in frequencies) / len(frequencies))
+    effect.run(stereo_samples(history))
+    effect.params[11] = 0.01
+    output = effect.run(stereo(0.0, count=131072))[::2][16384:]
+    windows = [rms(output[i:i + 256]) for i in range(0, len(output) - 256, 256)]
+    assert statistics.median(windows) > 0.01, "Retained note or chord must remain audible"
+    assert correlation(output, frequencies[0]) > 50, "Retained audio must include its fundamental"
+    return max(windows) / statistics.median(windows)
+
+sustain_modulation = {
+    "note_max_to_median_rms": sustain_diagnostic((220,)),
+    "chord_max_to_median_rms": sustain_diagnostic((220, 277.18, 329.63)),
+}
+checks.append("Measure sustained note and chord modulation without masking repeated attacks")
 
 gliss_tones = Instance()
 gliss_tones.params[5] = 0.0
@@ -677,6 +742,28 @@ physical_auto.run(stereo(0.8, count=16384))
 assert lib.frost_held_ring(physical_auto.ctx) != auto_ring
 checks.append("MIDISTOMP Auto hold suspends decay and new captures until release")
 
+quiet_physical_auto = Instance()
+quiet_physical_auto.params[5] = 0.0
+quiet_physical_auto.params[7] = 0.02
+quiet_physical_auto.params[8] = 1.0
+quiet_physical_auto.params[12] = 1.0
+services[22] = C.addressof(quiet_physical_auto.params)
+quiet_physical_auto.run(stereo(0.0, count=16384))
+quiet_physical_auto.run(stereo_samples(tone(220, 16384, 0.08)))
+first_quiet_ring = lib.frost_held_ring(quiet_physical_auto.ctx)
+assert first_quiet_ring != 3
+transport[6] = 1
+quiet_physical_auto.params[0] = 0.0
+quiet_physical_auto.run(stereo(0.0, count=8192))
+quiet_physical_auto.run(stereo_samples(tone(440, 16384, 0.08)))
+assert lib.frost_held_ring(quiet_physical_auto.ctx) == first_quiet_ring
+transport[6] = 0
+quiet_physical_auto.run(stereo(0.0, count=8192))
+quiet_physical_auto.run(stereo_samples(tone(440, 16384, 0.08)))
+assert lib.frost_held_ring(quiet_physical_auto.ctx) != first_quiet_ring
+assert rms(quiet_physical_auto.run(stereo(0.0, count=8192))) > 0.025
+checks.append("MIDISTOMP hold and release preserve quiet-note Auto capture")
+
 legacy = Instance()
 legacy.params[7] = 0.01
 services[22] = C.addressof(legacy.params)
@@ -859,6 +946,7 @@ checks.append("Dry stereo and retained mono levels remain independent while froz
 print(json.dumps({
     "state_bytes": lib.frost_state_bytes(),
     "capture_length": lib.frost_capture_len(latch.ctx),
+    "sustain_modulation": sustain_modulation,
     "timing_5_50_90_percent_samples": {
         "latch": latch_timing, "moment": moment_timing, "auto_decay": auto_times,
         "auto_attack": auto_attack_times, "latch_recapture": recapture_default,

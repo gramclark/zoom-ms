@@ -66,6 +66,10 @@ set `Sens` above zero to capture at the signal threshold; setting `Frz` to On
 suspends automatic recapture and holds the current decay level. New instances
 default `Sens` to 80; saved patches retain their previous setting. `A/D` selects
 decay or attack in Auto; maximum `Speed` sustains indefinitely in decay mode.
+For automatic capture, leave `Frz` Off: On suspends detection even when
+`Sens` is high. The sensitivity curve also responds to quieter signals than
+earlier Frost builds; higher settings may capture background noise, so lower
+`Sens` if needed.
 
 `Len` selects a recent 12–186 ms sustain segment at 44.1 kHz. Loop boundaries
 are crossfaded to reduce clicks; an attack within the selected segment can
