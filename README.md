@@ -72,18 +72,24 @@ For automatic capture, leave `Frz` Off: On suspends detection even when
 earlier Frost builds; higher settings may capture background noise, so lower
 `Sens` if needed.
 
-`Len` selects a recent 12–186 ms sustain segment at 44.1 kHz. Around the final
-quarter of each segment is crossfaded with its beginning, softening some repeated
-attacks. Longer segments use a bounded phase-match search to reduce cancellation.
+`Len` selects a recent 12–372 ms sustain segment at 44.1 kHz. Settings 0–80
+keep their previous capture lengths; above 80 the range grows more quickly
+and 100 doubles the former maximum. Longer windows can contain earlier notes,
+slides or attacks: reduce `Len` to exclude sounds outside the shorter window.
+Around the final quarter of each segment is crossfaded with its beginning,
+softening some repeated attacks. Longer segments use a bounded phase-match
+search to reduce cancellation.
 This shortens the playback cycle; attacks can still repeat, and overlapping
 can alter pitch and level.
 Immediately after loading or a capture, only the history
-collected since then is available. Auto waits 23–371 ms after detecting a note
+collected since then is available. Auto waits 23–743 ms after detecting a note
 before capturing, so the selected segment favors the later sustain.
-Manual capture reads the already-recorded segment from its beginning: if the
-note started shortly before the press, earlier silence in that segment can
-delay the wet sound. Immediately after loading, a press before any input
-history has been collected cannot capture; press again once history exists.
+Manual capture reads the already-recorded segment from its beginning, except
+that segments longer than the old maximum start about 186 ms from the end
+before looping over the full segment. Earlier silence can delay the wet sound,
+and earlier notes can become audible after the loop wraps. Immediately after
+loading, a press before any input history has been collected cannot capture;
+press again once history exists.
 Auto's wait favors later sustain over an immediate but potentially transient
 or silent capture. Shortening `Len` reduces the wait but changes the sound.
 
@@ -91,8 +97,9 @@ In Latch, `Speed` controls how much of the accumulated frozen sound is retained
 when capturing another layer. The retained sound is recorded internally, not
 fed back from the routed output; its level is bounded and repeated captures can
 change its tone. `Gliss` crossfades between successive captures rather than
-performing pitch portamento. Frost uses approximately 200 KB per instance; its
-memory and callback cost, sound, and controls need testing on the pedal. It is
+performing pitch portamento. Frost stores its longer history at half precision,
+and still uses approximately 200 KB per instance. The changed conversion and
+callback cost, sound, and controls need testing on the pedal. It is
 not a pedal-specific emulation of the full Electro-Harmonix architecture.
 
 Frost itself does not sync its capture to MIDI clock. MIDISTOMP Perform moves

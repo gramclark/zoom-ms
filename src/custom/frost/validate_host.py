@@ -35,6 +35,8 @@ assert len(selection_art) == 1024 and any(selection_art)
     "void frost_hide_knob_boxes(uintptr_t *info, unsigned supported) { zv_hide_knob_boxes_if_supported(supported, info); }\n"
     "unsigned frost_picture(void) { return _Fx_DLY_Frost_Info[5]; }\n"
     "unsigned frost_state_bytes(void) { return sizeof(FrostState); }\n"
+    "unsigned frost_encode(float x) { return encode_sample(x); }\n"
+    "float frost_decode(unsigned x) { return decode_sample((uint16_t)x); }\n"
     "unsigned frost_is_frozen(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; return ((FrostState *)d[0])->frozen; }\n"
     "unsigned frost_capture_len(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; FrostState *s=(FrostState *)d[0]; return s->held_ring == NO_RING ? 0u : s->capture[s->held_ring].length; }\n"
     "unsigned frost_capture_overlap(uintptr_t *ctx) { uintptr_t *d=(uintptr_t *)ctx[3]; FrostState *s=(FrostState *)d[0]; return s->held_ring == NO_RING ? 0u : s->capture[s->held_ring].overlap; }\n"
@@ -63,6 +65,10 @@ lib.frost_set_transport.argtypes = [C.POINTER(C.c_size_t)]
 lib.frost_hide_knob_boxes.argtypes = [C.POINTER(C.c_size_t), C.c_uint]
 lib.frost_picture.restype = C.c_uint
 lib.frost_state_bytes.restype = C.c_uint
+lib.frost_encode.argtypes = [C.c_float]
+lib.frost_encode.restype = C.c_uint
+lib.frost_decode.argtypes = [C.c_uint]
+lib.frost_decode.restype = C.c_float
 lib.frost_is_frozen.argtypes = [C.POINTER(C.c_size_t)]
 lib.frost_is_frozen.restype = C.c_uint
 lib.frost_capture_len.argtypes = [C.POINTER(C.c_size_t)]
@@ -94,6 +100,15 @@ checks = [
     "Knob overlay hiding changes only known graphics dimensions",
     "Unsupported firmware or graphics leave knob records untouched",
 ]
+assert lib.frost_state_bytes() == 196796
+for half in range(0x10000):
+    if half & 0x7c00 == 0x7c00:
+        continue
+    value = lib.frost_decode(half)
+    assert lib.frost_encode(value) == half, f"Half-float round trip failed for {half:#x}"
+assert lib.frost_decode(lib.frost_encode(1e-4)) > 0
+assert lib.frost_decode(lib.frost_encode(65519.0)) == 65504.0
+checks.append("Compact history preserves all finite half-float values in the existing memory budget")
 
 
 class Instance:
@@ -397,20 +412,67 @@ latch.run(stereo(0.10, count=8))
 assert lib.frost_is_frozen(latch.ctx) == 1
 checks.append("Latch holds after Frz returns to 0")
 
-for knob, expected in ((0.0, 512), (1.0, 8192)):
+for knob, expected in ((0.0, 512), (0.5, 4352), (0.8, 6656), (1.0, 16384)):
     boundary = Instance()
     boundary.params[13] = knob
-    boundary.run(stereo(0.25, count=16384))
+    boundary.run(stereo(0.25, count=32768))
     boundary.params[11] = 0.01
     boundary.run(stereo(0.25, count=8))
     assert lib.frost_capture_len(boundary.ctx) == expected
 checks.append("Capture length reaches both knob endpoints")
 
+def capture_with_history(knob, samples):
+    effect = Instance()
+    effect.params[5], effect.params[8], effect.params[13] = 0.0, 0.0, knob
+    effect.run(stereo_samples(samples))
+    effect.params[0] = 0.0
+    return effect.run(stereo(0.0, count=65536))[::2]
+
+for frequencies in ((110,), (220,), (110, 138.59, 164.81), (220, 277.18, 329.63)):
+    history = [0.2 * sum(math.sin(2 * math.pi * f * i / 44100)
+                         for f in frequencies) / len(frequencies)
+               for i in range(32768)]
+    long_out = capture_with_history(1.0, history)
+    held = long_out[32768:]
+    windows = [rms(held[i:i + 512]) for i in range(0, len(held) - 511, 512)]
+    assert rms(held) > (0.10 if len(frequencies) == 1 else 0.045)
+    assert min(windows) > 0.01
+    assert max(abs(b - a) for a, b in zip(long_out, long_out[1:])) < 0.05
+checks.append("Maximum-length Latch retains notes and chords without clicks or silent windows")
+
+long_moment = Instance()
+long_moment.params[5], long_moment.params[7] = 0.0, 0.01
+long_moment.params[8], long_moment.params[13] = 0.0, 1.0
+long_moment.run(stereo_samples(tone(220, 32768, 0.2)))
+long_moment.params[11] = 0.01
+held = long_moment.run(stereo(0.0, count=32768))[::2]
+assert lib.frost_capture_len(long_moment.ctx) == 16384
+assert rms(held[-8192:]) > 0.10
+long_moment.params[11] = 0.0
+released = long_moment.run(stereo(0.0, count=32768))[::2]
+assert rms(released[-4096:]) < rms(held[-4096:]) * 0.01
+checks.append("Maximum-length Moment sustains and releases")
+
+history = [0.0] * (32768 - 4416) + tone(220, 4416, 0.2)
+short_onset = capture_with_history(0.83158, history)
+long_onset = capture_with_history(1.0, history)
+short_first = next(i for i, x in enumerate(short_onset) if abs(x) > 0.02)
+long_first = next(i for i, x in enumerate(long_onset) if abs(x) > 0.02)
+assert abs(short_first - long_first) < 8, "Long captures must start from recent history"
+checks.append("Maximum-length capture begins as quickly as the former maximum")
+
+history = tone(110, 24576, 0.2) + tone(220, 8192, 0.2)
+short_out = capture_with_history(0.83158, history)
+long_out = capture_with_history(1.0, history)
+assert rms([a - b for a, b in zip(short_out[:2048], long_out[:2048])]) < 0.001
+assert rms([a - b for a, b in zip(short_out[32768:], long_out[32768:])]) > 0.03
+checks.append("Long capture can contain an older note while shorter capture excludes it")
+
 for frequencies, onset in (((220,), 9000), ((110, 138.59, 164.81), 9000)):
     smooth = Instance()
     smooth.params[5] = 0.0
     smooth.params[8] = 0.0
-    smooth.params[13] = 1.0
+    smooth.params[13] = 0.83158
     history = [
         (0.1 + (0.5 * math.exp(-(i - onset) / 140) if i >= onset else 0))
         * sum(math.sin(2 * math.pi * f * i / 44100) for f in frequencies)
@@ -431,7 +493,7 @@ for frequency in (82.41, 146.83):
     smooth = Instance()
     smooth.params[5] = 0.0
     smooth.params[8] = 0.0
-    smooth.params[13] = 1.0
+    smooth.params[13] = 0.83158
     smooth.run(stereo_samples(tone(frequency, 16384, 0.1)))
     smooth.params[11] = 0.01
     retained = smooth.run(stereo(0.0, count=32768))[::2][8192:]
@@ -530,8 +592,8 @@ pending.run(stereo(0.5, count=4096))
 pending.params[13] = 0.0
 pending.run(stereo(0.5, count=8192))
 assert not lib.frost_is_frozen(pending.ctx), "An in-progress Auto window must keep its original length"
-pending.run(stereo(0.5, count=8192))
-assert lib.frost_capture_len(pending.ctx) == 8192
+pending.run(stereo(0.5, count=24576))
+assert lib.frost_capture_len(pending.ctx) == 16384
 checks.append("Auto keeps the capture length selected at the onset")
 
 moment = Instance()

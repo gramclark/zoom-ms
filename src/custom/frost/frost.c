@@ -3,10 +3,10 @@
 #include "zvis.h"
 #include "zoom_params.h"
 
-#define MAGIC 0x5049464Eu
+#define MAGIC 0x5049464Fu
 #define SR 44100.0f
 #define FXID 470u
-#define RING_LEN 16384u
+#define RING_LEN 32768u
 #define HISTORY_LEN (RING_LEN / 2u)
 #define RING_MASK (HISTORY_LEN - 1u)
 #define NO_RING 3u
@@ -31,8 +31,44 @@ typedef struct {
     FrostCapture capture[3];
     float sustain_gain, ring_env, limit_gain;
     float gliss_morph, last_wet, transition_offset;
-    float ring[3][RING_LEN];
+    uint16_t ring[3][RING_LEN];
 } FrostState;
+
+/* Half-precision storage doubles the history without increasing ring memory. */
+ZOOM_ALWAYS_INLINE(encode_sample)
+static inline uint16_t encode_sample(float x)
+{
+    union { float f; uint32_t u; } v;
+    uint32_t a, exp, sign, mant, shift, rounded;
+    v.f = x;
+    sign = (v.u >> 16) & 0x8000u;
+    a = v.u & 0x7fffffffu;
+    exp = a >> 23;
+    if (exp >= 143u) return (uint16_t)(sign | 0x7bffu);
+    if (exp >= 113u) {
+        rounded = ((a + 0x1000u) >> 13) - 0x1c000u;
+        if (rounded > 0x7bffu) rounded = 0x7bffu;
+        return (uint16_t)(sign | rounded);
+    }
+    if (exp < 102u) return (uint16_t)sign;
+    mant = (a & 0x7fffffu) | 0x800000u;
+    shift = 126u - exp;
+    return (uint16_t)(sign | ((mant + (1u << (shift - 1u))) >> shift));
+}
+
+ZOOM_ALWAYS_INLINE(decode_sample)
+static inline float decode_sample(uint16_t x)
+{
+    union { float f; uint32_t u; } v;
+    uint32_t exp = (x >> 10) & 31u;
+    if (!exp) {
+        float result = (float)(x & 1023u) * (1.0f / 16777216.0f);
+        return x & 0x8000u ? -result : result;
+    }
+    v.u = ((uint32_t)(x & 0x8000u) << 16) |
+          ((exp + 112u) << 23) | ((uint32_t)(x & 1023u) << 13);
+    return v.f;
+}
 
 extern unsigned int _Fx_DLY_Frost_Info[];
 
@@ -112,7 +148,7 @@ static inline void start_capture(FrostState *st, unsigned length, float speed,
     c = &st->capture[captured];
     c->start = (st->live_pos - length) & RING_MASK;
     c->length = length;
-    c->pos = 0u;
+    c->pos = length > 8192u ? length - 8192u : 0u;
     c->overlap = length >= 16u ? length / 4u : 0u;
     c->overlap_scale = c->overlap ? recip_approx_pos((float)c->overlap) : 0.0f;
     c->layer_gain = was_frozen && previous != NO_RING && mode == 0u ? speed : 0.0f;
@@ -152,11 +188,11 @@ static inline void refine_overlap(FrostState *st)
         unsigned offset = (candidate * k) >> 5;
         unsigned a = (c->start + offset) & RING_MASK;
         unsigned b = (c->start + c->length - candidate + offset) & RING_MASK;
-        float difference = st->ring[index][a] - st->ring[index][b];
+        float difference = decode_sample(st->ring[index][a]) - decode_sample(st->ring[index][b]);
         if (c->layer_gain > 0.0f)
             difference += c->layer_gain *
-                          (st->ring[index][HISTORY_LEN + a] -
-                           st->ring[index][HISTORY_LEN + b]);
+                          (decode_sample(st->ring[index][HISTORY_LEN + a]) -
+                           decode_sample(st->ring[index][HISTORY_LEN + b]));
         error += difference * difference;
     }
     if (error < st->scan_best_error) {
@@ -175,17 +211,17 @@ static inline float read_capture(FrostState *st, unsigned index)
 {
     FrostCapture *c = &st->capture[index];
     unsigned at = (c->start + c->pos) & RING_MASK;
-    float sample = st->ring[index][at];
+    float sample = decode_sample(st->ring[index][at]);
     unsigned fade_start = c->length - c->overlap;
     if (c->layer_gain > 0.0f)
-        sample += c->layer_gain * st->ring[index][HISTORY_LEN + at];
+        sample += c->layer_gain * decode_sample(st->ring[index][HISTORY_LEN + at]);
     if (c->overlap && c->pos >= fade_start) {
         unsigned offset = c->pos - fade_start;
         unsigned next_at = (c->start + offset) & RING_MASK;
-        float next = st->ring[index][next_at];
+        float next = decode_sample(st->ring[index][next_at]);
         float blend = (float)offset * c->overlap_scale;
         if (c->layer_gain > 0.0f)
-            next += c->layer_gain * st->ring[index][HISTORY_LEN + next_at];
+            next += c->layer_gain * decode_sample(st->ring[index][HISTORY_LEN + next_at]);
         sample += blend * (next - sample);
     }
     if (++c->pos >= c->length) c->pos = c->overlap;
@@ -296,8 +332,15 @@ void Fx_DLY_Frost(uintptr_t *ctx)
     ad_mode = zoom_param_norm01(params[10], 0.0f) >= 0.005f ? 1u : 0u;
     manual = zoom_param_norm01(params[11], 0.0f) >= 0.005f ? 1u : 0u;
     sens = zoom_param_norm01(params[12], 0.0f);
-    capture_len = 1024u + (unsigned)(int)(zoom_param_norm01(params[13], 0.50f) *
-                                      (float)(RING_LEN - 1024u));
+    {
+        float length_knob = zoom_param_norm01(params[13], 0.50f);
+        if (length_knob >= 1.0f)
+            capture_len = RING_LEN;
+        else if (length_knob <= 0.8f)
+            capture_len = 1024u + (unsigned)(int)(length_knob * 15360.0f);
+        else
+            capture_len = 13312u + (unsigned)(int)((length_knob - 0.8f) * 97280.0f);
+    }
     if (capture_len > RING_LEN) capture_len = RING_LEN;
 
     capture_fade = mode == 0u ? 0.010f : 0.010f + speed * 0.490f;
@@ -364,7 +407,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
 
         st->ring_env += (abs_mono > st->ring_env ? 0.35f : 0.002f) *
                         (abs_mono - st->ring_env);
-        st->ring[st->live_ring][st->live_pos] = mono;
+        st->ring[st->live_ring][st->live_pos] = encode_sample(mono);
         st->live_pos = (st->live_pos + 1u) & RING_MASK;
         if (st->live_count < HISTORY_LEN) ++st->live_count;
 
@@ -427,7 +470,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         /* Record the internal sustained layer, never the routed effect output. */
         if (sample > 1.0f) sample = 1.0f;
         if (sample < -1.0f) sample = -1.0f;
-        st->ring[record_ring][HISTORY_LEN + record_pos] = sample;
+        st->ring[record_ring][HISTORY_LEN + record_pos] = encode_sample(sample);
 
         fx[i] = left * dry_level + wet * effect_level;
         fx[i + 8u] = right * dry_level + wet * effect_level;
