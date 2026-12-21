@@ -566,6 +566,54 @@ assert fast_in > slow_in * 2, "Moment Speed must control fade-in"
 assert slow_out > fast_out * 2, "Moment Speed must control fade-out"
 checks.append("Moment Speed controls both fade-in and fade-out")
 
+for mode in (0.0, 0.01):
+    fast = Instance()
+    fast.params[5], fast.params[7], fast.params[8] = 0.0, mode, 0.0
+    fast.run(stereo(0.5, count=16384))
+    fast.params[0] = 0.0
+    first = fast.run(stereo(0.5, count=8))[::2]
+    assert 0.0 < first[0] < 0.0013, \
+        "A fast footswitch capture must not start with a large wet-signal step"
+checks.append("Fast footswitch captures ramp in gently in Latch and Moment")
+
+for mode in (0.0, 0.01):
+    restart = Instance()
+    restart.params[5], restart.params[7], restart.params[8] = 0.0, mode, 0.0
+    restart.run(stereo(0.5, count=16384))
+    restart.params[11] = 0.01
+    restart.run(stereo(0.5, count=8192))
+    restart.params[11] = 0.0
+    if mode == 0.0:
+        restart.params[0] = 0.0
+        restart.run(stereo(0.5, count=8))
+        restart.params[0] = 1.0  # double tap releases Latch
+    release = restart.run(stereo(0.5, count=8))[::2]
+    restart.params[11] = 0.01
+    resumed = restart.run(stereo(0.5, count=1024))[::2]
+    assert abs(resumed[0] - release[-1]) < 0.01, \
+        "Recapturing during release must not cut off the audible tail"
+checks.append("Fast Latch and Moment recaptures do not abruptly reset release tails")
+
+restart = Instance()
+restart.params[5], restart.params[7], restart.params[8] = 0.0, 0.01, 0.0
+restart.run(stereo(0.5, count=16384))
+restart.params[11] = 0.01
+restart.run(stereo(0.5, count=8192))
+restart.run(stereo(-0.5, count=8192))
+restart.params[11] = 0.0
+restart.run(stereo(-0.5, count=8))
+restart.params[11] = 0.01
+restart.run(stereo(-0.5, count=8))
+restart.params[11] = 0.0
+before = restart.run(stereo(-0.5, count=8))[::2]
+restart.params[11] = 0.01
+after = restart.run(stereo(-0.5, count=4096))[::2]
+assert abs(after[0] - before[-1]) < 0.01, \
+    "A rapid recapture during an unfinished crossfade must not jump"
+assert max(abs(b - a) for a, b in zip(after, after[1:])) < 0.01
+assert after[-1] < -0.45, "Transition correction must decay to the new capture"
+checks.append("Rapid recapture during a transition remains continuous")
+
 auto = Instance()
 auto.params[5] = 0.0
 auto.params[6] = 0.5

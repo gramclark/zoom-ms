@@ -3,7 +3,7 @@
 #include "zvis.h"
 #include "zoom_params.h"
 
-#define MAGIC 0x5049464Du
+#define MAGIC 0x5049464Eu
 #define SR 44100.0f
 #define FXID 470u
 #define RING_LEN 16384u
@@ -25,12 +25,12 @@ typedef struct {
     unsigned held_ring, old_ring, manual_switch, auto_armed, switch_on;
     unsigned auto_pending, auto_length, led_tick;
     unsigned physical_down, physical_mode, release_guard, tap_age;
-    unsigned hide_knobs;
+    unsigned hide_knobs, transition_pending;
     unsigned scan_ring, scan_next, scan_best;
     float scan_best_error;
     FrostCapture capture[3];
     float sustain_gain, ring_env, limit_gain;
-    float gliss_morph;
+    float gliss_morph, last_wet, transition_offset;
     float ring[3][RING_LEN];
 } FrostState;
 
@@ -99,12 +99,15 @@ ZOOM_ALWAYS_INLINE(start_capture)
 static inline void start_capture(FrostState *st, unsigned length, float speed,
                                  unsigned mode, unsigned ad_mode)
 {
-    unsigned previous, captured;
+    unsigned previous, captured, was_frozen = st->frozen;
     FrostCapture *c;
     if (!st->live_count) return;
     length /= 2u;
     if (length > st->live_count) length = st->live_count;
-    previous = st->frozen ? st->held_ring : NO_RING;
+    previous = st->held_ring != NO_RING &&
+               (was_frozen || st->sustain_gain > 0.0001f) ? st->held_ring : NO_RING;
+    if (previous != NO_RING && st->old_ring != NO_RING && st->gliss_morph < 0.999f)
+        st->transition_pending = 1u;
     captured = st->live_ring;
     c = &st->capture[captured];
     c->start = (st->live_pos - length) & RING_MASK;
@@ -112,7 +115,7 @@ static inline void start_capture(FrostState *st, unsigned length, float speed,
     c->pos = 0u;
     c->overlap = length >= 16u ? length / 4u : 0u;
     c->overlap_scale = c->overlap ? recip_approx_pos((float)c->overlap) : 0.0f;
-    c->layer_gain = previous != NO_RING && mode == 0u ? speed : 0.0f;
+    c->layer_gain = was_frozen && previous != NO_RING && mode == 0u ? speed : 0.0f;
     st->scan_ring = length >= 4096u ? captured : NO_RING;
     st->scan_next = 0u;
     st->scan_best = c->overlap;
@@ -276,6 +279,9 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         st->ring_env = 0.0f;
         st->limit_gain = 1.0f;
         st->gliss_morph = 1.0f;
+        st->last_wet = 0.0f;
+        st->transition_offset = 0.0f;
+        st->transition_pending = 0u;
         st->hide_knobs = info[3] == 128u && info[4] == 64u && zv_fw_ok();
         st->scan_ring = NO_RING;
     }
@@ -294,7 +300,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
                                       (float)(RING_LEN - 1024u));
     if (capture_len > RING_LEN) capture_len = RING_LEN;
 
-    capture_fade = mode == 0u ? 0.005f : 0.005f + speed * 0.495f;
+    capture_fade = mode == 0u ? 0.010f : 0.010f + speed * 0.490f;
     attack_coeff = time_coeff(capture_fade);
     release_coeff = time_coeff(0.05f + speed * 1.45f);
     gliss_coeff = gliss <= 0.001f ? time_coeff(0.005f) :
@@ -406,6 +412,17 @@ void Fx_DLY_Frost(uintptr_t *ctx)
             wet = 0.0f;
             st->sustain_gain += release_coeff * (0.0f - st->sustain_gain);
         }
+
+        /* An interrupted morph discards a ring; decay its last-sample correction. */
+        if (st->transition_pending) {
+            st->transition_offset = st->last_wet - wet;
+            st->transition_pending = 0u;
+        }
+        wet += st->transition_offset;
+        st->transition_offset *= 0.9954853f;
+        if (st->transition_offset > -0.0000001f && st->transition_offset < 0.0000001f)
+            st->transition_offset = 0.0f;
+        st->last_wet = wet;
 
         /* Record the internal sustained layer, never the routed effect output. */
         if (sample > 1.0f) sample = 1.0f;

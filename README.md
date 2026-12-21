@@ -38,7 +38,8 @@ In Latch, a footswitch press captures the recent sound; another press after
 0.3 seconds captures again. A double-tap within 0.3 seconds releases the freeze
 with a fade. This is a software release, not the Deep Freeze's hardware bypass.
 Latch uses a short click-reduction fade; `Speed` controls its layer retention,
-not the first capture's fade-in.
+not the first capture's fade-in. Recapturing during a release crossfades from
+the fading sound rather than abruptly cutting it off.
 
 On MIDISTOMP v2.0.5, select Frost in the effect view and set
 `SETTINGS > HOLD FOR > MOMENTARY`. In Mmnt, the physical switch should capture
@@ -97,8 +98,8 @@ not a pedal-specific emulation of the full Electro-Harmonix architecture.
 Frost itself does not sync its capture to MIDI clock. MIDISTOMP Perform moves
 can separately schedule a target for a beat, bar or cycle; use `Next: NOW` for
 an unscheduled gesture. With default `Len`, `Speed` and `Gliss`, constant input
-and full history, the host simulation reaches 50% wet in about 3.5 ms after a
-Latch trigger versus 175 ms in Moment; Auto decay reaches it about 197 ms after
+and full history, the host simulation reaches 50% wet in about 6.9 ms after a
+Latch trigger versus 177 ms in Moment; Auto decay reaches it about 197 ms after
 the signal crosses its threshold. These exclude switch, MIDI, firmware and
 audio-device latency; real notes and pedal behavior will differ.
 
