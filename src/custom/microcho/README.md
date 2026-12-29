@@ -47,7 +47,9 @@ the Rate2 knob; the other settings derive Rate2 as a ratio of Rate.
 ## MIDISTOMP tempo behavior
 
 The effect uses the shared `zmt.h` transport interface. It does not implement
-a second MIDI clock receiver or tempo engine.
+a second MIDI clock receiver or tempo engine. MIDI Clock and Start/Stop sync
+require MIDISTOMP v1.2 or later on the MS-70CDR 2.10 firmware. Without that
+transport block, the shared interface falls back to the pedal's patch tempo.
 
 - Incoming MIDI clock and MIDI Start/Stop are read from MIDISTOMP's transport.
 - MIDI Start restarts the LFO phase at the downbeat.
