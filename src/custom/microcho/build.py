@@ -14,8 +14,8 @@ from zvis_build import build  # noqa: E402
 
 def cover():
     c = Canvas()
-    c.draw_text("MICRO", 42, 7, scale=2)
-    c.draw_text("CHO", 50, 25, scale=2)
+    c.draw_text("MR MACRO", 16, 7, scale=2)
+    c.draw_text("CHORUS", 28, 25, scale=2)
     c.draw_text("STEREO", 43, 48)
     c.circle(64, 39, 10)
     c.circle(64, 39, 6)
