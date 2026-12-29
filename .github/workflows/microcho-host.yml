@@ -1,0 +1,25 @@
+name: MicroCho host syntax check
+
+on:
+  push:
+    branches:
+      - microcho-v4-midistomp
+    paths:
+      - "src/custom/microcho/**"
+      - "src/custom/common/zmt.h"
+      - "src/airwindows/common/zoom_params.h"
+      - ".github/workflows/microcho-host.yml"
+
+jobs:
+  host-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check MicroCho C syntax with GCC
+        run: |
+          gcc -std=c99 -Wall -Wextra -Werror -Wno-unknown-pragmas \
+            -fsyntax-only \
+            -Isrc/airwindows/common \
+            -Isrc/custom/common \
+            -Isrc/custom/microcho \
+            src/custom/microcho/microcho.c
