@@ -1,0 +1,52 @@
+{
+  "effect_name": "MicroCho",
+  "display_name": "MicroCho",
+  "comment": "Yellow MXR Micro Chorus-inspired stereo chorus. Rate is calibrated to approximately 0.1-5 Hz at 120 BPM and follows MIDISTOMP tap/patch tempo and MIDI clock. True Stereo is the default. Modes: True stereo linked rate, Dual mono, Mono Wide with independent L/R rates, Stereo Split with independent L/R rates. Rate2 Sync offers Free, 1/2x, 1x and 2x relationships to Rate. R Phase inverts the complete right output after the dry/wet mix.",
+  "audio_func_name": "Fx_DLY_MicroCho",
+  "gid": 8,
+  "fxid": 950,
+  "fxid_version": "0.01",
+  "flags_byte": 1,
+  "materialize_init": true,
+  "params": [
+    {
+      "name": "Rate",
+      "type": "knob",
+      "max": 100,
+      "default": 50,
+      "comment": "Primary modulation rate. Approximately 0.1-5 Hz at 120 BPM. Follows MIDISTOMP tempo."
+    },
+    {
+      "name": "Mode",
+      "type": "knob",
+      "max": 3,
+      "default": 0,
+      "labels": ["True", "Dual", "Wide", "Split"],
+      "comment": "True: separate stereo L/R at Rate. Dual: mono L to identical L/R. Wide: mono L to independent L/R rates. Split: stereo L/R with independent rates."
+    },
+    {
+      "name": "Rate2",
+      "type": "knob",
+      "max": 100,
+      "default": 50,
+      "comment": "Secondary rate for Wide and Split modes. Used when Rate2 Sync is Free; otherwise follows the selected Rate ratio."
+    },
+    {
+      "name": "R2Sync",
+      "type": "knob",
+      "max": 3,
+      "default": 2,
+      "labels": ["Free", "1/2x", "1x", "2x"],
+      "comment": "Rate2 relationship to Rate in Wide and Split modes. Free uses the Rate2 knob."
+    },
+    {
+      "name": "RPhase",
+      "type": "knob",
+      "max": 1,
+      "default": 0,
+      "labels": ["Norm", "Flip"],
+      "comment": "Invert the complete right output, including dry and wet components. Independent of LFO phase."
+    }
+  ],
+  "audio_nop": false
+}
