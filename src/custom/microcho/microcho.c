@@ -191,6 +191,13 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
                 p_r = (mode == MC_TRUE || mode == MC_DUAL)
                     ? p_l : mc_fraction(beat * cycles2);
             } else {
+                /* Match v3: advance the LFO before evaluating this sample. */
+                phase_l += inc_l;
+                if (phase_l >= 1.0f) phase_l -= 1.0f;
+                if (mode != MC_TRUE && mode != MC_DUAL) {
+                    phase_r += inc_r;
+                    if (phase_r >= 1.0f) phase_r -= 1.0f;
+                }
                 p_l = phase_l;
                 p_r = (mode == MC_TRUE || mode == MC_DUAL) ? p_l : phase_r;
             }
@@ -202,12 +209,6 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
             fx[i] = out_l;
             fx[i + 8u] = out_r;
 
-            if (!running) {
-                phase_l += inc_l;
-                phase_r += inc_r;
-                if (phase_l >= 1.0f) phase_l -= 1.0f;
-                if (phase_r >= 1.0f) phase_r -= 1.0f;
-            }
             ++w;
         }
         s->write = w;
