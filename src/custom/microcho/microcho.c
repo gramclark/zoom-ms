@@ -140,10 +140,10 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     }
 
     rate1 = mc_rate_hz_at_120(zoom_param_norm01(params[5], 0.50f));
-    mode = (unsigned)(int)(zoom_param_norm01(params[6], 0.0f) * 100.0f + 0.5f);
+    mode = (unsigned)(int)(zoom_param_norm01(params[6], 0.0f) * 3.0f + 0.5f);
     if (mode > 3u) mode = 3u;
     rate2_free = mc_rate_hz_at_120(zoom_param_norm01(params[7], 0.50f));
-    sync = (unsigned)(int)(zoom_param_norm01(params[8], 2.0f / 3.0f) * 100.0f + 0.5f);
+    sync = (unsigned)(int)(zoom_param_norm01(params[8], 2.0f / 3.0f) * 3.0f + 0.5f);
     if (sync > 3u) sync = 3u;
     phase_flip = zoom_param_norm01(params[9], 0.0f) >= 0.5f ? 1u : 0u;
     rate2 = mc_rate2(rate1, rate2_free, sync);
