@@ -21,7 +21,12 @@
       "type": "knob",
       "max": 3,
       "default": 0,
-      "labels": ["True", "Dual", "Wide", "Split"],
+      "labels": [
+        "True",
+        "Dual",
+        "Wide",
+        "Split"
+      ],
       "comment": "True: stereo L/R, linked modulation. Dual: mono L input, identical L/R output. Wide: mono L input, independent L/R rates. Split: stereo L/R inputs with independent rates."
     },
     {
@@ -36,7 +41,12 @@
       "type": "knob",
       "max": 3,
       "default": 2,
-      "labels": ["Free", "1/2x", "1x", "2x"],
+      "labels": [
+        "Free",
+        "1/2x",
+        "1x",
+        "2x"
+      ],
       "comment": "Rate2 relationship to Rate in Wide and Split modes. Free uses the Rate2 control."
     },
     {
@@ -44,9 +54,13 @@
       "type": "knob",
       "max": 1,
       "default": 0,
-      "labels": ["Norm", "Flip"],
+      "labels": [
+        "Norm",
+        "Flip"
+      ],
       "comment": "Invert the complete right output after the dry/wet mix, including dry and wet signal."
     }
   ],
-  "audio_nop": false
+  "audio_nop": false,
+  "output_name": "MrMacro"
 }
