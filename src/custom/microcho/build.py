@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build MicroCho.ZDL using the zoom-ms repository's shared linker."""
+"""Build MicroCho.ZDL using the repository's shared custom-effect builder."""
 import sys
 from pathlib import Path
 
@@ -14,13 +14,11 @@ from zvis_build import build  # noqa: E402
 
 def cover():
     c = Canvas()
-    c.draw_text("MICROCHO", 34, 4, scale=2)
-    c.draw_text("STEREO CHORUS", 25, 22)
-    c.circle(64, 47, 13)
-    c.circle(64, 47, 8)
-    c.hline(64, 64, 30)
-    c.vline(64, 34, 47)
-    c.draw_text("BBD", 52, 57)
+    c.draw_text("MICRO", 42, 7, scale=2)
+    c.draw_text("CHO", 50, 25, scale=2)
+    c.draw_text("STEREO", 43, 48)
+    c.circle(64, 39, 10)
+    c.circle(64, 39, 6)
     return c
 
 
