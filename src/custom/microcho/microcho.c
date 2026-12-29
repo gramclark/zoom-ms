@@ -37,6 +37,7 @@ typedef struct {
     unsigned int magic, clear, write;
     McVoice l, r;
     ZtSync zt;
+    float beat_epoch, last_beats;
 } McState;
 
 ZOOM_ALWAYS_INLINE(mc_fraction)
@@ -126,6 +127,8 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
         s->l.lp = s->r.lp = 0.0f;
         s->l.lp2 = s->r.lp2 = 0.0f;
         zt_init(&s->zt);
+        s->beat_epoch = 0.0f;
+        s->last_beats = 0.0f;
     }
 
     /* MIDISTOMP owns tempo, MIDI clock, tap tempo and Start/Stop behavior. */
@@ -133,7 +136,14 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     if (start) {
         s->l.phase = 0.0f;
         s->r.phase = 0.0f;
+        s->beat_epoch = 0.0f;
+        s->last_beats = 0.0f;
+    } else if (running && beats < s->last_beats && s->last_beats > 90.0f) {
+        /* zmt.h wraps its beat position every 96 beats. Keep LFO phase
+           continuous across that transport wrap. */
+        s->beat_epoch += 96.0f;
     }
+    if (running) s->last_beats = beats;
 
     /* Match the v3 parameter scaling and retain its Rate default of 30. */
     rate1 = mc_rate_hz(zoom_param_norm01(params[5], 0.30f));
@@ -163,6 +173,7 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     {
         float phase_l = s->l.phase;
         float phase_r = s->r.phase;
+        float unwrapped_beats = s->beat_epoch + beats;
         float inc_l = rate1 * (bpm / 120.0f) * MC_SR_INV;
         float inc_r = rate2 * (bpm / 120.0f) * MC_SR_INV;
         unsigned int w = s->write;
@@ -175,7 +186,7 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
             float p_l, p_r, out_l, out_r;
 
             if (running) {
-                float beat = beats + bpm * MC_BEAT_INV * ((float)i * MC_SR_INV);
+                float beat = unwrapped_beats + bpm * MC_BEAT_INV * ((float)i * MC_SR_INV);
                 p_l = mc_fraction(beat * cycles1);
                 p_r = (mode == MC_TRUE || mode == MC_DUAL)
                     ? p_l : mc_fraction(beat * cycles2);
@@ -202,7 +213,7 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
         s->write = w;
 
         if (running) {
-            float next_beat = beats + bpm * MC_BEAT_INV * (8.0f * MC_SR_INV);
+            float next_beat = unwrapped_beats + bpm * MC_BEAT_INV * (8.0f * MC_SR_INV);
             s->l.phase = mc_fraction(next_beat * cycles1);
             s->r.phase = (mode == MC_TRUE || mode == MC_DUAL)
                 ? s->l.phase : mc_fraction(next_beat * cycles2);
