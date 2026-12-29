@@ -120,6 +120,7 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     int running, start;
 
     *magic_dst = *magic_src;
+    if (!(params[0] >= 0.5f)) return;
     if (!desc) return;
     base = desc[0];
     end = desc[1];
