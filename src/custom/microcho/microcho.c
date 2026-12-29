@@ -145,8 +145,8 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     phase_flip = zoom_param_norm01(params[9], 0.0f) >= 0.5f ? 1u : 0u;
     rate2 = mc_rate2_hz(rate1, rate2, sync);
 
-    cycles1 = rate1 / bpm;
-    cycles2 = rate2 / bpm;
+    cycles1 = rate1 * 0.5f;
+    cycles2 = rate2 * 0.5f;
 
     /* Initialize the ring over several audio blocks, as in v3. */
     if (s->clear < MC_LEN) {
@@ -163,8 +163,8 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     {
         float phase_l = s->l.phase;
         float phase_r = s->r.phase;
-        float inc_l = rate1 * (bpm / 60.0f) * MC_SR_INV;
-        float inc_r = rate2 * (bpm / 60.0f) * MC_SR_INV;
+        float inc_l = rate1 * (bpm / 120.0f) * MC_SR_INV;
+        float inc_r = rate2 * (bpm / 120.0f) * MC_SR_INV;
         unsigned int w = s->write;
 
         if (mode == MC_TRUE || mode == MC_DUAL) phase_r = phase_l;
