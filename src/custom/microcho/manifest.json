@@ -4,7 +4,7 @@
   "comment": "Yellow MXR Micro Chorus-inspired stereo chorus. Rate is calibrated to approximately 0.1-5 Hz at 120 BPM and follows MIDISTOMP tap/patch tempo and MIDI clock. True Stereo is the default. Modes: True stereo linked rate, Dual mono, Mono Wide with independent L/R rates, Stereo Split with independent L/R rates. Rate2 Sync offers Free, 1/2x, 1x and 2x relationships to Rate. R Phase inverts the complete right output after the dry/wet mix.",
   "audio_func_name": "Fx_DLY_MicroCho",
   "gid": 8,
-  "fxid": 950,
+  "fxid": 963,
   "fxid_version": "0.01",
   "flags_byte": 1,
   "materialize_init": true,
