@@ -52,6 +52,7 @@ a second MIDI clock receiver or tempo engine.
 - Incoming MIDI clock and MIDI Start/Stop are read from MIDISTOMP's transport.
 - MIDI Start restarts the LFO phase at the downbeat.
 - While clock is running, the modulation phase follows the shared beat count.
+- The 96-beat transport-position wrap is tracked so the LFO phase remains continuous.
 - After MIDI Stop, modulation continues at the last tempo.
 - When no MIDI clock is running, the transport supplies the pedal's tap or
   patch tempo. Rate is scaled relative to 120 BPM.
