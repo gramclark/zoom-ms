@@ -114,7 +114,8 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     uintptr_t base, end;
     MicroChoState *s;
     float rate1, rate2_free, rate2, cycles1, cycles2, bpm, beats;
-    unsigned mode, sync, phase_flip, running, start, i;
+    unsigned mode, sync, phase_flip, i;
+    int running, start;
 
     *magic_dst = *magic_src;
     if (!desc) return;
@@ -151,8 +152,8 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     bpm = zt_update(&s->transport, (int *)&running, &beats, (int *)&start);
     /* MIDISTOMP's BPM is authoritative even when no MIDI clock is running:
        tap tempo and the saved patch tempo set the modulation speed. */
-    cycles1 = (rate1 * 60.0f) / 120.0f;
-    cycles2 = (rate2 * 60.0f) / 120.0f;
+    cycles1 = rate1 * 0.5f;
+    cycles2 = rate2 * 0.5f;
     if (start) {
         s->phase[0] = 0.0f;
         s->phase[1] = 0.0f;
