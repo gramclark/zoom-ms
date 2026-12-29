@@ -1,67 +1,76 @@
 # MicroCho v4
 
-MicroCho is a yellow MXR Micro Chorus-inspired effect for the original Zoom
-MS-70CDR. It is designed for MIDISTOMP and uses the firmware's shared
-`zmt.h` transport block for tempo and MIDI Start synchronization.
-It does not receive MIDI clock itself.
+MicroCho is an expanded stereo version of the original MicroCho v3 effect
+for the original Zoom MS-70CDR. The v4 DSP preserves the v3 chorus voicing
+and adds MIDISTOMP transport synchronization, four routing modes, a second
+rate control and right-output polarity inversion.
+
+## Preserved v3 sound
+
+The following values and algorithms are retained from the uploaded v3 source:
+
+- 13.5 ms center delay (595 samples at 44.1 kHz)
+- Fixed +/- 1 ms delay sweep (44 samples)
+- Near-sine LFO formed by rounding a triangle
+- Four-point Hermite delay interpolation
+- Two cascaded low-pass stages using the v3 coefficient
+- 0.85 dry and 0.425 wet gains
+- 0.1-5 Hz Rate range with squared taper and v3 default Rate position 30
+
+The v3 comments explicitly state that the delay, depth, LFO, filter and
+interpolation choices were adapted from an M234-inspired open-source chorus
+and were not measured from a yellow Micro Chorus. They remain the inherited
+baseline, not a claim of circuit accuracy.
 
 ## Controls
 
-- **Rate:** one-knob chorus rate, approximately 0.1-5 Hz at 120 BPM.
-  MIDISTOMP tap tempo, patch tempo and incoming MIDI clock scale the rate.
+- **Rate:** primary LFO rate. At 120 BPM, the range is approximately 0.1-5 Hz.
+  The value scales with the tempo supplied by MIDISTOMP.
 - **Mode:** True, Dual, Wide or Split.
-- **Rate2:** independent secondary rate, used in Wide and Split modes.
+- **Rate2:** secondary rate for Wide and Split.
 - **R2Sync:** Free, 1/2x, 1x or 2x relative to Rate.
-- **RPhase:** normal or invert the complete right output, dry and wet.
-
-The Rate range is calibrated to the Micro Chorus operating range at 120 BPM.
-At other tempos it scales proportionally with the pedal tempo. MIDI Start
-restarts the modulation at the downbeat. After MIDI Stop the effect continues
-at the last tempo. Without active MIDI clock it follows MIDISTOMP's tap or
-saved patch tempo.
+- **RPhase:** Norm or Flip. Flip inverts the complete right output after the
+  dry/wet sum, including both dry and wet components.
 
 ## Modes
 
 | Mode | Input | Output |
 |---|---|---|
-| True (default) | Stereo L/R | Separate L/R chorus, same rate |
-| Dual | Mono L | Identical processed signal on L/R |
-| Wide | Mono L | Separate L/R chorus rates |
-| Split | Stereo L/R | Independent L/R chorus rates |
+| True (default) | Stereo L/R | Independent L/R chorus, same rate and phase |
+| Dual | Mono L | Same processed signal on L and R |
+| Wide | Mono L | L/R chorus at independent rates |
+| Split | Stereo L/R | Independent L/R chorus at independent rates |
 
-Rate2 and R2Sync are ignored in True and Dual modes. The parameter controls
-remain visible because the pedal's standard effect UI does not dynamically
-hide individual knobs by mode.
+Rate2 and R2Sync do not affect True or Dual. In Wide and Split, Free uses
+the Rate2 knob; the other settings derive Rate2 as a ratio of Rate.
 
-## Signal design
+## MIDISTOMP tempo behavior
 
-Two short modulated delay lines use fractional interpolation, a fixed
-approximately 13.5 ms center delay and approximately +/-1 ms modulation.
-Pre/post filtering provides restrained BBD-style bandwidth limitation. The
-dry/wet balance is fixed at 50/50 to preserve the one-rate-control behavior.
+The effect uses the shared `zmt.h` transport interface. It does not implement
+a second MIDI clock receiver or tempo engine.
 
-This is an original DSP approximation. It is not a circuit-accurate emulation
-and has not yet been compared against a measured yellow Micro Chorus unit.
-The default rate and voicing should be tuned by ear against the reference pedal.
+- Incoming MIDI clock and MIDI Start/Stop are read from MIDISTOMP's transport.
+- MIDI Start restarts the LFO phase at the downbeat.
+- While clock is running, the modulation phase follows the shared beat count.
+- After MIDI Stop, modulation continues at the last tempo.
+- When no MIDI clock is running, the transport supplies the pedal's tap or
+  patch tempo. Rate is scaled relative to 120 BPM.
 
 ## Build
 
-From the repository root:
+From the repository root on the configured TI C6000 toolchain:
 
 ```sh
 TI_CGT_ROOT=/Applications/ti/ti-cgt-c6000_8.5.0.LTS python3 src/custom/microcho/build.py
 ```
 
-The output is `dist/MicroCho.ZDL`. The build uses the same C6000 toolchain
-and linker path as the other effects in this repository.
+The shared build script performs the repository's object-section checks,
+links `dist/MicroCho.ZDL`, checks the ZDL size and creates the thumbnail.
 
-## Hardware test
+## Verification status
 
-Back up patches before loading custom effects. Start with monitoring volume
-low. Test first in True mode with a blank patch. Confirm Rate responds
-smoothly, both channels remain separate, and no freezing or unexpected level
-change occurs. Then test Dual, Wide, Split and RPhase. Confirm MIDISTOMP tap
-tempo, MIDI clock and MIDI Start behavior before relying on synchronization.
-
-A successful source compile is not proof of pedal compatibility. Hardware
-testing is still required.
+The source has been reconciled with the uploaded v3 implementation and the
+MIDISTOMP transport header. It has not yet been compiled with TI CGT or tested
+on an MS-70CDR. In particular, the default voicing still needs listening
+comparison against the physical yellow Micro Chorus. A successful compile
+will not substitute for pedal testing.
