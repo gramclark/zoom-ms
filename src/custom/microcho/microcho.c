@@ -28,6 +28,7 @@
 #define MC_MAGIC 0x4D434834u
 #define MC_RING_SIZE 2048u
 #define MC_RING_MASK (MC_RING_SIZE - 1u)
+#define MC_MAX_READ 642u
 #define MC_BASE_DELAY 595.35f       /* 13.5 ms at 44.1 kHz */
 #define MC_SWEEP 44.1f              /* +/- 1 ms */
 #define MC_SR 44100.0f
@@ -35,6 +36,7 @@
 typedef struct {
     unsigned magic;
     unsigned write_pos;
+    unsigned valid_samples;
     float phase[2];
     float pre_lp[2];
     float post_lp[2];
@@ -127,17 +129,14 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     s = (MicroChoState *)base;
 
     if (s->magic != MC_MAGIC) {
-        unsigned ch, j;
         s->magic = MC_MAGIC;
         s->write_pos = 0u;
+        s->valid_samples = 0u;
         s->phase[0] = 0.0f;
         s->phase[1] = 0.0f;
         s->pre_lp[0] = s->pre_lp[1] = 0.0f;
         s->post_lp[0] = s->post_lp[1] = 0.0f;
         zt_init(&s->transport);
-        for (ch = 0u; ch < 2u; ++ch)
-            for (j = 0u; j < MC_RING_SIZE; ++j)
-                s->delay[ch][j] = 0.0f;
     }
 
     rate1 = mc_rate_hz_at_120(zoom_param_norm01(params[5], 0.50f));
@@ -186,9 +185,15 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
         s->pre_lp[1] += 0.43f * (src_r - s->pre_lp[1]);
         s->delay[0][pos] = s->pre_lp[0];
         s->delay[1][pos] = s->pre_lp[1];
+        if (s->valid_samples < MC_RING_SIZE) ++s->valid_samples;
 
-        wet_l = mc_read_delay(s, 0u, pos, MC_BASE_DELAY + MC_SWEEP * mod_l);
-        wet_r = mc_read_delay(s, 1u, pos, MC_BASE_DELAY + MC_SWEEP * mod_r);
+        if (s->valid_samples >= MC_MAX_READ) {
+            wet_l = mc_read_delay(s, 0u, pos, MC_BASE_DELAY + MC_SWEEP * mod_l);
+            wet_r = mc_read_delay(s, 1u, pos, MC_BASE_DELAY + MC_SWEEP * mod_r);
+        } else {
+            wet_l = 0.0f;
+            wet_r = 0.0f;
+        }
         s->post_lp[0] += 0.72f * (wet_l - s->post_lp[0]);
         s->post_lp[1] += 0.72f * (wet_r - s->post_lp[1]);
         wet_l = s->post_lp[0];
