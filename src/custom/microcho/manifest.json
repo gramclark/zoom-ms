@@ -1,6 +1,6 @@
 {
   "effect_name": "MicroCho",
-  "display_name": "Mr Macro Chorus",
+  "display_name": "MrCho",
   "comment": "Yellow MXR Micro Chorus-inspired stereo chorus. Preserves the v3 voicing: 13.5 ms center delay, +/-1 ms sweep, near-sine LFO, four-point Hermite interpolation, two-pole filtering and 0.85 dry / 0.425 wet gains. MIDISTOMP supplies tap/patch tempo and MIDI clock. Modes: True, Dual, Wide and Split. Rate2 Sync: Free, 1/2x, 1x and 2x. R Phase flips the complete right output.",
   "audio_func_name": "Fx_DLY_MicroCho",
   "gid": 8,
@@ -62,5 +62,5 @@
     }
   ],
   "audio_nop": false,
-  "output_name": "MrMacro"
+  "output_name": "MrCho"
 }
