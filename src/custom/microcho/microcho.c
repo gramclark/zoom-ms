@@ -22,6 +22,7 @@
 #define MC_SR     44100.0f
 #define MC_SR_INV 0.000022675737f
 #define MC_BEAT_INV 0.016666667f
+#define MC_BPM_120_INV 0.008333333333f
 
 #define MC_TRUE  0u
 #define MC_DUAL  1u
@@ -174,8 +175,8 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
         float phase_l = s->l.phase;
         float phase_r = s->r.phase;
         float unwrapped_beats = s->beat_epoch + beats;
-        float inc_l = rate1 * (bpm / 120.0f) * MC_SR_INV;
-        float inc_r = rate2 * (bpm / 120.0f) * MC_SR_INV;
+        float inc_l = rate1 * bpm * MC_BPM_120_INV * MC_SR_INV;
+        float inc_r = rate2 * bpm * MC_BPM_120_INV * MC_SR_INV;
         unsigned int w = s->write;
 
         if (mode == MC_TRUE || mode == MC_DUAL) phase_r = phase_l;
