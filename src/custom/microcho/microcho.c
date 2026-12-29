@@ -109,6 +109,7 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     float rate1, rate2, cycles1, cycles2, bpm, beats;
     int running, start;
     unsigned int mode, sync, phase_flip, i;
+    int mode_i, sync_i;
 
     *magic_dst = *magic_src;
     if (params[0] < 0.5f) return;
@@ -148,11 +149,15 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
 
     /* Match the v3 parameter scaling and retain its Rate default of 30. */
     rate1 = mc_rate_hz(zoom_param_norm01(params[5], 0.30f));
-    mode = (unsigned int)(zoom_param_norm01(params[6], 0.0f) * 3.0f + 0.5f);
-    if (mode > MC_SPLIT) mode = MC_SPLIT;
+    mode_i = (int)(zoom_param_norm01(params[6], 0.0f) * 3.0f + 0.5f);
+    if (mode_i > (int)MC_SPLIT) mode_i = (int)MC_SPLIT;
+    if (mode_i < 0) mode_i = 0;
+    mode = (unsigned int)mode_i;
     rate2 = mc_rate_hz(zoom_param_norm01(params[7], 0.30f));
-    sync = (unsigned int)(zoom_param_norm01(params[8], 2.0f / 3.0f) * 3.0f + 0.5f);
-    if (sync > 3u) sync = 3u;
+    sync_i = (int)(zoom_param_norm01(params[8], 2.0f / 3.0f) * 3.0f + 0.5f);
+    if (sync_i > 3) sync_i = 3;
+    if (sync_i < 0) sync_i = 0;
+    sync = (unsigned int)sync_i;
     phase_flip = zoom_param_norm01(params[9], 0.0f) >= 0.5f ? 1u : 0u;
     rate2 = mc_rate2_hz(rate1, rate2, sync);
 
