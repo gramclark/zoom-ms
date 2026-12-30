@@ -101,7 +101,7 @@ not a pedal-specific emulation of the full Electro-Harmonix architecture.
 
 Frost itself does not sync its capture to MIDI clock. MIDISTOMP Perform moves
 can separately schedule a target for a beat, bar or cycle; use `Next: NOW` for
-an unscheduled gesture. With default `Len`, `Dwell` and `Gliss`, constant input
+an unscheduled gesture. With `Len` at 50, default `Dwell` and `Gliss`, constant input
 and full history, the host simulation reaches 50% wet in about 6.9 ms after a
 Latch trigger versus 177 ms in Moment; Auto decay reaches it about 197 ms after
 the signal crosses its threshold. These exclude switch, MIDI, firmware and
