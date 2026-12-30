@@ -439,6 +439,15 @@ for knob, expected in ((0.0, 512), (0.5, 4352), (0.8, 6656), (1.0, 16384)):
     assert lib.frost_capture_len(boundary.ctx) == expected
 checks.append("Capture length reaches both knob endpoints")
 
+default_len = Instance()
+default_len.params[13] = -1.0  # invalid/unmaterialized value must use the max fallback
+default_len.run(stereo(0.25, count=32768))
+default_len.params[11] = 0.01
+default_len.run(stereo(0.25, count=8))
+assert lib.frost_capture_len(default_len.ctx) == 16384
+checks.append("Unmaterialized Len defaults to the maximum capture window")
+
+
 def capture_with_history(knob, samples):
     effect = Instance()
     effect.params[5], effect.params[8], effect.params[13] = 0.0, 0.0, knob
