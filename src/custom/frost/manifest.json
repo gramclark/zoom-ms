@@ -13,7 +13,7 @@
     {"name": "Effect", "type": "knob", "max": 100, "default": 50, "comment": "Independent frozen/retained layer level, 0 to 2x."},
     {"name": "Mode", "type": "knob", "max": 2, "default": 0, "labels": ["Latch", "Mmnt", "Auto"], "comment": "Latch captures on press and releases on double-tap. Moment and Auto support physical hold in the MIDISTOMP effect view; otherwise the footswitch uses on/off toggles."},
     {"name": "Dwell", "type": "knob", "max": 100, "default": 50, "comment": "Layer retention in Latch, fade time in Moment, and decay or attack time in Auto."},
-    {"name": "Gliss", "type": "knob", "max": 100, "default": 0, "comment": "Crossfade time between consecutive captures; fully counterclockwise selects a 10 ms minimum recapture fade."},
+    {"name": "Gliss", "type": "knob", "max": 100, "default": 0, "comment": "Crossfade time between consecutive captures; fully counterclockwise selects a 10 ms minimum recapture smoothing time constant."},
     {"name": "A/D", "type": "knob", "max": 1, "default": 0, "labels": ["Dcy", "Atk"], "comment": "Auto Dwell response: decay or attack."},
     {"name": "Frz", "type": "knob", "max": 1, "default": 0, "labels": ["Off", "On"], "comment": "Latch or Moment capture; in Auto mode On suspends further automatic captures."},
     {"name": "Sens", "type": "knob", "max": 100, "default": 80, "comment": "Auto-capture signal threshold; zero disables automatic capture."},
