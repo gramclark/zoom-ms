@@ -13,8 +13,8 @@
       "name": "Rate",
       "type": "knob",
       "max": 100,
-      "default": 30,
-      "comment": "Primary modulation rate. Retains v3's 0.1-5 Hz squared taper at 120 BPM. Follows MIDISTOMP tempo and MIDI clock."
+      "default": 50,
+      "comment": "Primary modulation rate, displayed in Hz. Logarithmic 0.5-8.0 Hz range: 0.5 Hz minimum, 2.0 Hz at noon, 8.0 Hz maximum. Follows MIDISTOMP tempo and MIDI clock."
     },
     {
       "name": "Mode",
@@ -33,8 +33,8 @@
       "name": "Rate2",
       "type": "knob",
       "max": 100,
-      "default": 30,
-      "comment": "Secondary modulation rate for Wide and Split modes. Used when Rate2 Sync is Free."
+      "default": 50,
+      "comment": "Secondary modulation rate, displayed in Hz, with the same logarithmic 0.5-8.0 Hz range. Used when Rate2 Sync is Free."
     },
     {
       "name": "R2Sync",
