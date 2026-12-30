@@ -245,8 +245,7 @@ def high_dwell_zero_gliss_step():
     output = effect.run(stereo(-0.4, count=32768))[::2]
     return max(abs(b - a) for a, b in zip(output, output[1:]))
 
-assert high_dwell_zero_gliss_step() < 0.02, \\
-    "High-Dwell Latch recapture must not click with Gliss at zero"
+assert high_dwell_zero_gliss_step() < 0.02, "High-Dwell Latch recapture must not click with Gliss at zero"
 checks.append("High-Dwell Latch recapture remains smooth with Gliss at zero")
 
 
