@@ -1,10 +1,4 @@
-/* MicroCho v4: preserve the v3 yellow Micro Chorus voicing while adding
- * stereo routing, independent Rate 2 and MIDISTOMP tempo synchronization.
- *
- * The fixed voicing values and interpolation below are carried forward from
- * v3. Those values were adapted from an M234-inspired open-source chorus and
- * are not claimed to be measured from a yellow Micro Chorus.
- */
+/* MrCho: measured MXR Micro Chorus reconstruction. */
 #include <stdint.h>
 #include "zoom_params.h"
 #include "zmt.h"
@@ -14,11 +8,8 @@
 #define MC_MASK  (MC_LEN - 1u)
 
 /* v3 voicing: approximately 13.5 ms center, +/- 1 ms sweep. */
-#define MC_CENTER 595.0f
-#define MC_SWEEP  44.0f
-#define MC_TONE   0.46f
-#define MC_DRY    0.85f
-#define MC_WET    0.425f
+#define MC_DRY_GAIN 1.0f
+#define MC_WET_GAIN 1.058f
 #define MC_SR     44100.0f
 #define MC_SR_INV 0.000022675737f
 #define MC_BEAT_INV 0.016666667f
@@ -30,7 +21,8 @@
 #define MC_SPLIT 3u
 
 typedef struct {
-    float phase, lp, lp2;
+    float phase;
+    float bq1_z1, bq1_z2, bq2_z1, bq2_z2;
     float buf[MC_LEN];
 } McVoice;
 
@@ -48,23 +40,70 @@ static inline float mc_fraction(float x)
     return x - (float)whole;
 }
 
+/* Measured MXR rate curve. Log-interpolated at 0.01 knob increments. */
 ZOOM_ALWAYS_INLINE(mc_rate_hz)
 static inline float mc_rate_hz(float n)
 {
-    /* Logarithmic MXR-inspired range: 0.5 Hz at minimum, 2 Hz at noon,
-       and 8 Hz at maximum. A small table avoids a runtime pow/exp call. */
-    static const float rates[17] = {
-        0.5000f, 0.5946f, 0.7071f, 0.8409f, 1.0000f,
-        1.1892f, 1.4142f, 1.6818f, 2.0000f, 2.3784f,
-        2.8284f, 3.3636f, 4.0000f, 4.7568f, 5.6569f,
-        6.7272f, 8.0000f
+    static const float rates[101] = {
+        0.264000f, 0.265105f, 0.266215f, 0.267329f, 0.268448f,
+        0.269571f, 0.270699f, 0.271832f, 0.272970f, 0.274113f,
+        0.275260f, 0.276412f, 0.277569f, 0.278731f, 0.279897f,
+        0.281069f, 0.282245f, 0.283426f, 0.284613f, 0.285804f,
+        0.287000f, 0.299775f, 0.313120f, 0.327058f, 0.341616f,
+        0.356823f, 0.372706f, 0.389297f, 0.406626f, 0.424726f,
+        0.443632f, 0.463380f, 0.484007f, 0.505552f, 0.528056f,
+        0.551561f, 0.576113f, 0.601758f, 0.628545f, 0.656524f,
+        0.685748f, 0.716273f, 0.748157f, 0.781460f, 0.816246f,
+        0.852580f, 0.890532f, 0.930172f, 0.971578f, 1.014826f,
+        1.060000f, 1.089573f, 1.119970f, 1.151216f, 1.183333f,
+        1.216347f, 1.250281f, 1.285163f, 1.321017f, 1.357872f,
+        1.395754f, 1.434694f, 1.474720f, 1.515863f, 1.558154f,
+        1.601624f, 1.646307f, 1.692237f, 1.739448f, 1.787977f,
+        1.837859f, 1.889133f, 1.941837f, 1.996012f, 2.051698f,
+        2.108938f, 2.167774f, 2.228253f, 2.290418f, 2.354318f,
+        2.420000f, 2.567473f, 2.723934f, 2.889929f, 3.066039f,
+        3.252882f, 3.451111f, 3.661419f, 3.884544f, 4.121266f,
+        4.372414f, 4.638866f, 4.921556f, 5.221472f, 5.539666f,
+        5.877250f, 6.235406f, 6.615388f, 7.018526f, 7.446231f,
+        7.900000f
     };
-    float position = zoom_clamp01(n) * 16.0f;
-    unsigned int index = (unsigned int)position;
-    float fraction;
-    if (index >= 16u) return 8.0f;
-    fraction = position - (float)index;
-    return rates[index] + fraction * (rates[index + 1u] - rates[index]);
+    float p = zoom_clamp01(n) * 100.0f;
+    int i = (int)p;
+    float f;
+    if (i >= 100) return rates[100];
+    f = p - (float)i;
+    return rates[i] + f * (rates[i + 1] - rates[i]);
+}
+
+/* One measured full-cycle delay curve at each reference knob position. */
+static const float mc_delay_ms_table[5][32] = {
+    { 4.43f, 4.55f, 4.77f, 4.99f, 5.20f, 5.40f, 5.59f, 5.78f, 5.96f, 6.14f, 6.31f, 6.48f, 6.64f, 6.79f, 6.94f, 7.08f, 7.22f, 7.17f, 6.74f, 6.33f, 6.00f, 5.73f, 5.51f, 5.33f, 5.17f, 5.03f, 4.91f, 4.80f, 4.71f, 4.63f, 4.56f, 4.49f },
+    { 4.43f, 4.55f, 4.76f, 4.98f, 5.19f, 5.39f, 5.58f, 5.77f, 5.95f, 6.13f, 6.30f, 6.46f, 6.62f, 6.78f, 6.93f, 7.08f, 7.22f, 7.17f, 6.74f, 6.34f, 6.01f, 5.74f, 5.52f, 5.34f, 5.18f, 5.04f, 4.92f, 4.81f, 4.72f, 4.63f, 4.56f, 4.49f },
+    { 4.49f, 4.55f, 4.68f, 4.83f, 5.01f, 5.18f, 5.35f, 5.52f, 5.69f, 5.86f, 6.03f, 6.19f, 6.36f, 6.51f, 6.67f, 6.83f, 6.98f, 7.00f, 6.83f, 6.59f, 6.32f, 6.05f, 5.81f, 5.59f, 5.40f, 5.23f, 5.08f, 4.95f, 4.83f, 4.73f, 4.63f, 4.55f },
+    { 4.65f, 4.68f, 4.76f, 4.85f, 4.97f, 5.09f, 5.23f, 5.37f, 5.50f, 5.65f, 5.80f, 5.94f, 6.08f, 6.24f, 6.38f, 6.52f, 6.63f, 6.63f, 6.56f, 6.45f, 6.29f, 6.12f, 5.95f, 5.76f, 5.59f, 5.44f, 5.28f, 5.14f, 5.00f, 4.89f, 4.78f, 4.68f },
+    { 5.09f, 5.09f, 5.12f, 5.15f, 5.20f, 5.24f, 5.30f, 5.37f, 5.43f, 5.50f, 5.58f, 5.66f, 5.73f, 5.80f, 5.88f, 5.92f, 5.94f, 5.94f, 5.92f, 5.89f, 5.84f, 5.79f, 5.72f, 5.64f, 5.57f, 5.49f, 5.41f, 5.33f, 5.24f, 5.17f, 5.12f, 5.09f }
+};
+
+ZOOM_ALWAYS_INLINE(mc_delay_ms)
+static inline float mc_delay_ms(float knob, float phase)
+{
+    float kp, kf, pp, pf, d0, d1;
+    int ki, pi;
+    knob = zoom_clamp01(knob);
+    if (knob <= 0.2f) kp = knob * 5.0f;
+    else if (knob <= 0.5f) kp = 1.0f + (knob - 0.2f) * (1.0f / 0.3f);
+    else if (knob <= 0.8f) kp = 2.0f + (knob - 0.5f) * (1.0f / 0.3f);
+    else kp = 3.0f + (knob - 0.8f) * 5.0f;
+    ki = (int)kp;
+    if (ki >= 4) { ki = 3; kp = 4.0f; }
+    kf = kp - (float)ki;
+    pp = zoom_clamp01(phase) * 32.0f;
+    pi = (int)pp;
+    pf = pp - (float)pi;
+    if (pi >= 32) { pi = 0; pf = 0.0f; }
+    d0 = mc_delay_ms_table[ki][pi] + pf * (mc_delay_ms_table[ki][(pi + 1) & 31] - mc_delay_ms_table[ki][pi]);
+    d1 = mc_delay_ms_table[ki + 1][pi] + pf * (mc_delay_ms_table[ki + 1][(pi + 1) & 31] - mc_delay_ms_table[ki + 1][pi]);
+    return d0 + kf * (d1 - d0);
 }
 
 ZOOM_ALWAYS_INLINE(mc_rate2_hz)
@@ -77,23 +116,17 @@ static inline float mc_rate2_hz(float rate1, float rate2, unsigned int sync)
 }
 
 ZOOM_ALWAYS_INLINE(mc_voice)
-static inline float mc_voice(McVoice *v, unsigned int w, float in, float phase)
+static inline float mc_voice(McVoice *v, unsigned int w, float in, float phase, float knob)
 {
-    float tri, delay, frac, p0, p1, p2, p3, c1, c2, c3, x;
+    float delay, frac, p0, p1, p2, p3, c1, c2, c3, x, y;
     unsigned int rd;
     int whole;
-
     v->buf[w & MC_MASK] = in;
     v->phase = phase;
-    tri = phase < 0.5f ? 4.0f * phase - 1.0f
-                       : 3.0f - 4.0f * phase;
-    tri *= 1.5f - 0.5f * tri * tri;
-    delay = MC_CENTER + MC_SWEEP * tri;
+    delay = mc_delay_ms(knob, phase) * 44.1f;
     whole = (int)delay;
     frac = 1.0f - (delay - (float)whole);
     rd = w - (unsigned int)whole - 1u;
-
-    /* v3 four-point Hermite interpolation. */
     p0 = v->buf[(rd - 1u) & MC_MASK];
     p1 = v->buf[rd & MC_MASK];
     p2 = v->buf[(rd + 1u) & MC_MASK];
@@ -103,9 +136,15 @@ static inline float mc_voice(McVoice *v, unsigned int w, float in, float phase)
     c3 = 0.5f * (p3 - p0) + 1.5f * (p1 - p2);
     x = ((c3 * frac + c2) * frac + c1) * frac + p1;
 
-    v->lp += MC_TONE * (x - v->lp);
-    v->lp2 += MC_TONE * (v->lp - v->lp2);
-    return MC_DRY * in + MC_WET * v->lp2;
+    /* Measured wet-path biquads, transposed direct-form II. */
+    y = 0.07443163f * x + v->bq1_z1;
+    v->bq1_z1 = 0.14886325f * x + 1.03756369f * y + v->bq1_z2;
+    v->bq1_z2 = 0.07443163f * x - 0.33529019f * y;
+    x = y;
+    y = 0.11874639f * x + v->bq2_z1;
+    v->bq2_z1 = 0.23749277f * x + 0.90359552f * y + v->bq2_z2;
+    v->bq2_z2 = 0.11874639f * x - 0.37858106f * y;
+    return MC_DRY_GAIN * in + MC_WET_GAIN * y;
 }
 
 #pragma CODE_SECTION(Fx_DLY_MicroCho, ".audio")
@@ -138,8 +177,10 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
         s->clear = 0u;
         s->write = 0u;
         s->l.phase = s->r.phase = 0.0f;
-        s->l.lp = s->r.lp = 0.0f;
-        s->l.lp2 = s->r.lp2 = 0.0f;
+        s->l.bq1_z1 = s->r.bq1_z1 = 0.0f;
+        s->l.bq1_z2 = s->r.bq1_z2 = 0.0f;
+        s->l.bq2_z1 = s->r.bq2_z1 = 0.0f;
+        s->l.bq2_z2 = s->r.bq2_z2 = 0.0f;
         zt_init(&s->zt);
         s->beat_epoch = 0.0f;
         s->last_beats = 0.0f;
@@ -220,8 +261,8 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
                 p_r = (mode == MC_TRUE || mode == MC_DUAL) ? p_l : phase_r;
             }
 
-            out_l = mc_voice(&s->l, w, in_l, p_l);
-            out_r = mc_voice(&s->r, w, in_r, p_r);
+            out_l = mc_voice(&s->l, w, in_l, p_l, zoom_param_norm01(params[5], 0.50f));
+            out_r = mc_voice(&s->r, w, in_r, p_r, zoom_param_norm01(params[7], 0.50f));
             if (mode == MC_DUAL) out_r = out_l;
             if (phase_flip) out_r = -out_r;
             fx[i] = out_l;
@@ -247,7 +288,7 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
 int ZDL_GetLabel_0(unsigned int value, char *out)
 {
     float rate = mc_rate_hz((float)(value > 100u ? 100u : value) * 0.01f);
-    unsigned int tenths = (unsigned int)(rate * 10.0f + 0.5f);
+    int tenths = (int)(rate * 10.0f + 0.5f);
     out[0] = (char)('0' + tenths / 10u);
     out[1] = '.';
     out[2] = (char)('0' + tenths % 10u);
