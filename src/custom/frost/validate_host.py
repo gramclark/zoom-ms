@@ -17,11 +17,12 @@ assert manifest["display_name"] == "Frost"
 assert manifest["materialize_init"] is True
 assert len(manifest["params"]) == 9
 assert [p["name"] for p in manifest["params"]] == [
-    "Dry", "Effect", "Mode", "Speed", "Gliss", "A/D", "Frz", "Sens", "Len"
+    "Dry", "Effect", "Mode", "Dwell", "Gliss", "A/D", "Frz", "Sens", "Len"
 ]
 assert manifest["params"][2]["labels"] == ["Latch", "Mmnt", "Auto"]
 assert manifest["params"][5]["labels"] == ["Dcy", "Atk"]
 assert manifest["params"][6]["labels"] == ["Off", "On"]
+assert manifest["params"][8]["default"] == 100
 selection_art = (HERE / "selection_art.bin").read_bytes()
 assert len(selection_art) == 1024 and any(selection_art)
 
@@ -224,13 +225,30 @@ recapture_default, recapture_gliss = recapture_timing(0.0), recapture_timing(0.5
 auto_recap = auto_recapture_timing()
 short_note = short_note_timing()
 assert latch_timing[1] < 441, "Latch should reach 50% within 10 ms"
-assert manual_timing(0.0, 1.0)[1] < 441, "Layer must not slow the first Latch"
+assert manual_timing(0.0, 1.0)[1] < 441, "Dwell must not slow the first Latch"
 assert moment_timing[1] > 7000, "Moment Speed must retain its slower fade"
 assert 8700 <= auto_times[0] <= 8710, "Auto must collect the selected post-onset window"
 assert recapture_default[1] < 441 < recapture_gliss[1], "Gliss must still slow the transition"
 assert 8700 < auto_recap[1] < 9000, "Auto recapture must wait for the new note and crossfade"
 assert short_note > 3000, "Short pre-trigger notes expose the history playback latency"
-checks.append("Latch onset is fast at the default Layer setting")
+checks.append("Latch onset is fast at the default Dwell setting")
+
+def high_dwell_zero_gliss_step():
+    effect = Instance()
+    effect.params[5] = 0.0
+    effect.params[8] = 1.0
+    effect.params[9] = 0.0
+    effect.run(stereo(0.4, count=16384))
+    effect.params[0] = 0.0
+    effect.run(stereo(0.4, count=16384))
+    effect.params[0] = 1.0
+    output = effect.run(stereo(-0.4, count=32768))[::2]
+    return max(abs(b - a) for a, b in zip(output, output[1:]))
+
+assert high_dwell_zero_gliss_step() < 0.02, \\
+    "High-Dwell Latch recapture must not click with Gliss at zero"
+checks.append("High-Dwell Latch recapture remains smooth with Gliss at zero")
+
 
 def tempo_render(bpm, ticks):
     effect = Instance()
@@ -626,7 +644,7 @@ fast_in, fast_out = moment_fades(0.0)
 slow_in, slow_out = moment_fades(1.0)
 assert fast_in > slow_in * 2, "Moment Speed must control fade-in"
 assert slow_out > fast_out * 2, "Moment Speed must control fade-out"
-checks.append("Moment Speed controls both fade-in and fade-out")
+checks.append("Moment Dwell controls both fade-in and fade-out")
 
 for mode in (0.0, 0.01):
     fast = Instance()
@@ -1003,7 +1021,7 @@ layer.run(stereo(-0.25))
 layer.params[11] = 0.01
 layer_out = layer.run(stereo(-0.25))
 assert abs(layer_out[-2]) < 0.01
-checks.append("Maximum Latch Speed adds the previous capture to the new one")
+checks.append("Maximum Latch Dwell adds the previous capture to the new one")
 
 layer_half = Instance()
 layer_half.params[5] = 0.0
@@ -1019,8 +1037,8 @@ layer_half.run(stereo(0.1))
 layer_half.params[8] = 0.0
 half_output = layer_half.run(stereo(0.1, count=16384))
 assert abs(half_output[-2] - 0.2) < 0.01, \
-    "Layer level must reflect the Speed setting at capture"
-checks.append("Latch retains the previous layer at the capture-time Speed level")
+    "Layer level must reflect the Dwell setting at capture"
+checks.append("Latch retains the previous layer at the capture-time Dwell level")
 
 layer_gliss = Instance()
 layer_gliss.params[5] = 0.0
