@@ -24,20 +24,20 @@ hardware limitations.
 
 The repository includes a Frost implementation of the Pico Freeze workflow. It continuously
 captures a bounded mono snapshot and provides Latch, Moment, and Auto operating
-modes. Separate `Dry` and `Effect` levels, `Speed`, `Gliss`, attack/decay
+modes. Separate `Dry` and `Effect` levels, `Dwell`, `Gliss`, attack/decay
 selection, manual freeze, sensitivity, and capture length controls map the
 Frost workflow onto the Zoom nine-knob layout.
 
 Current control mapping:
 
 - **Page 1:** `Dry`, `Effect`, `Mode`
-- **Page 2:** `Speed`, `Gliss`, `A/D`
+- **Page 2:** `Dwell`, `Gliss`, `A/D`
 - **Page 3:** `Frz`, `Sens`, `Len`
 
 In Latch, a footswitch press captures the recent sound; another press after
 0.3 seconds captures again. A double-tap within 0.3 seconds releases the freeze
 with a fade. This is a software release, not the Deep Freeze's hardware bypass.
-Latch uses a short click-reduction fade; `Speed` controls its layer retention,
+Latch uses a short click-reduction fade; zero `Gliss` now uses a 10 ms minimum transition to soften recaptures; `Dwell` controls its layer retention,
 not the first capture's fade-in. Recapturing during a release crossfades from
 the fading sound rather than abruptly cutting it off.
 
@@ -66,13 +66,13 @@ capture held; in Mmnt, returning it to Off releases the capture. In Auto,
 set `Sens` above zero to capture at the signal threshold; setting `Frz` to On
 suspends automatic recapture and holds the current decay level. New instances
 default `Sens` to 80; saved patches retain their previous setting. `A/D` selects
-decay or attack in Auto; maximum `Speed` sustains indefinitely in decay mode.
+decay or attack in Auto; maximum `Dwell` sustains indefinitely in decay mode.
 For automatic capture, leave `Frz` Off: On suspends detection even when
 `Sens` is high. The sensitivity curve also responds to quieter signals than
 earlier Frost builds; higher settings may capture background noise, so lower
 `Sens` if needed.
 
-`Len` selects a recent 12–372 ms sustain segment at 44.1 kHz. Settings 0–80
+`Len` selects a recent 12–372 ms sustain segment at 44.1 kHz. New patches default to 100, the maximum. Settings 0–80
 keep their previous capture lengths; above 80 the range grows more quickly
 and 100 doubles the former maximum. Longer windows can contain earlier notes,
 slides or attacks: reduce `Len` to exclude sounds outside the shorter window.
@@ -93,18 +93,17 @@ press again once history exists.
 Auto's wait favors later sustain over an immediate but potentially transient
 or silent capture. Shortening `Len` reduces the wait but changes the sound.
 
-In Latch, `Speed` controls how much of the accumulated frozen sound is retained
+In Latch, `Dwell` controls how much of the accumulated frozen sound is retained
 when capturing another layer. The retained sound is recorded internally, not
 fed back from the routed output; its level is bounded and repeated captures can
 change its tone. `Gliss` crossfades between successive captures rather than
-performing pitch portamento. Frost stores its longer history at half precision,
-and still uses approximately 200 KB per instance. The changed conversion and
+performing pitch portamento. Frost stores its longer history at half precision and uses approximately 200 KB per instance. That existing memory budget limits the capture window to about 372 ms; a longer window would require a different buffer architecture or a larger per-effect allocation, neither of which is safe to assume on the pedal. The changed conversion and
 callback cost, sound, and controls need testing on the pedal. It is
 not a pedal-specific emulation of the full Electro-Harmonix architecture.
 
 Frost itself does not sync its capture to MIDI clock. MIDISTOMP Perform moves
 can separately schedule a target for a beat, bar or cycle; use `Next: NOW` for
-an unscheduled gesture. With default `Len`, `Speed` and `Gliss`, constant input
+an unscheduled gesture. With default `Len`, `Dwell` and `Gliss`, constant input
 and full history, the host simulation reaches 50% wet in about 6.9 ms after a
 Latch trigger versus 177 ms in Moment; Auto decay reaches it about 197 ms after
 the signal crosses its threshold. These exclude switch, MIDI, firmware and
