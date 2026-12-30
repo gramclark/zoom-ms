@@ -15,7 +15,7 @@ The following values and algorithms are retained from the uploaded v3 source:
 - Four-point Hermite delay interpolation
 - Two cascaded low-pass stages using the v3 coefficient
 - 0.85 dry and 0.425 wet gains
-- 0.1-5 Hz Rate range with squared taper and v3 default Rate position 30
+- Logarithmic 0.5-8 Hz Rate range, with 0.5 Hz at minimum, 2 Hz at noon and 8 Hz at maximum
 
 The v3 comments explicitly state that the delay, depth, LFO, filter and
 interpolation choices were adapted from an M234-inspired open-source chorus
@@ -24,10 +24,9 @@ baseline, not a claim of circuit accuracy.
 
 ## Controls
 
-- **Rate:** primary LFO rate. At 120 BPM, the range is approximately 0.1-5 Hz.
-  The value scales with the tempo supplied by MIDISTOMP.
+- **Rate:** primary LFO rate, displayed in Hz from 0.5 to 8.0. The logarithmic taper places 2.0 Hz at noon. The value scales with the tempo supplied by MIDISTOMP.
 - **Mode:** True, Dual, Wide or Split.
-- **Rate2:** secondary rate for Wide and Split.
+- **Rate2:** secondary rate, displayed in Hz from 0.5 to 8.0, for Wide and Split.
 - **R2Sync:** Free, 1/2x, 1x or 2x relative to Rate.
 - **RPhase:** Norm or Flip. Flip inverts the complete right output after the
   dry/wet sum, including both dry and wet components.

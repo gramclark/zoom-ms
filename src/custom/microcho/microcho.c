@@ -51,8 +51,20 @@ static inline float mc_fraction(float x)
 ZOOM_ALWAYS_INLINE(mc_rate_hz)
 static inline float mc_rate_hz(float n)
 {
-    /* v3 range and taper: 0.1 to 5 Hz, squared for fine slow-rate control. */
-    return 0.1f + n * n * 4.9f;
+    /* Logarithmic MXR-inspired range: 0.5 Hz at minimum, 2 Hz at noon,
+       and 8 Hz at maximum. A small table avoids a runtime pow/exp call. */
+    static const float rates[17] = {
+        0.5000f, 0.5946f, 0.7071f, 0.8409f, 1.0000f,
+        1.1892f, 1.4142f, 1.6818f, 2.0000f, 2.3784f,
+        2.8284f, 3.3636f, 4.0000f, 4.7568f, 5.6569f,
+        6.7272f, 8.0000f
+    };
+    float position = zoom_clamp01(n) * 16.0f;
+    unsigned int index = (unsigned int)position;
+    float fraction;
+    if (index >= 16u) return 8.0f;
+    fraction = position - (float)index;
+    return rates[index] + fraction * (rates[index + 1u] - rates[index]);
 }
 
 ZOOM_ALWAYS_INLINE(mc_rate2_hz)
@@ -148,12 +160,12 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     if (running) s->last_beats = beats;
 
     /* Match the v3 parameter scaling and retain its Rate default of 30. */
-    rate1 = mc_rate_hz(zoom_param_norm01(params[5], 0.30f));
+    rate1 = mc_rate_hz(zoom_param_norm01(params[5], 0.50f));
     mode_i = (int)(zoom_param_norm01(params[6], 0.0f) * 3.0f + 0.5f);
     if (mode_i > (int)MC_SPLIT) mode_i = (int)MC_SPLIT;
     if (mode_i < 0) mode_i = 0;
     mode = (unsigned int)mode_i;
-    rate2 = mc_rate_hz(zoom_param_norm01(params[7], 0.30f));
+    rate2 = mc_rate_hz(zoom_param_norm01(params[7], 0.50f));
     sync_i = (int)(zoom_param_norm01(params[8], 2.0f / 3.0f) * 3.0f + 0.5f);
     if (sync_i > 3) sync_i = 3;
     if (sync_i < 0) sync_i = 0;
@@ -229,6 +241,33 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
             s->r.phase = (mode == MC_TRUE || mode == MC_DUAL) ? phase_l : phase_r;
         }
     }
+}
+
+
+int ZDL_GetLabel_0(unsigned int value, char *out)
+{
+    float rate = mc_rate_hz((float)(value > 100u ? 100u : value) * 0.01f);
+    unsigned int tenths = (unsigned int)(rate * 10.0f + 0.5f);
+    out[0] = (char)('0' + tenths / 10u);
+    out[1] = '.';
+    out[2] = (char)('0' + tenths % 10u);
+    out[3] = 'H';
+    out[4] = 'z';
+    out[5] = 0;
+    return 5;
+}
+
+int ZDL_GetLabel_2(unsigned int value, char *out)
+{
+    float rate = mc_rate_hz((float)(value > 100u ? 100u : value) * 0.01f);
+    unsigned int tenths = (unsigned int)(rate * 10.0f + 0.5f);
+    out[0] = (char)('0' + tenths / 10u);
+    out[1] = '.';
+    out[2] = (char)('0' + tenths % 10u);
+    out[3] = 'H';
+    out[4] = 'z';
+    out[5] = 0;
+    return 5;
 }
 
 int ZDL_GetLabel_1(unsigned int value, char *out)
