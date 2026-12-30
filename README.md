@@ -37,8 +37,7 @@ Current control mapping:
 In Latch, a footswitch press captures the recent sound; another press after
 0.3 seconds captures again. A double-tap within 0.3 seconds releases the freeze
 with a fade. This is a software release, not the Deep Freeze's hardware bypass.
-Latch uses a short click-reduction fade; zero `Gliss` now uses a 10 ms minimum transition to soften recaptures; `Dwell` controls its layer retention,
-not the first capture's fade-in. Recapturing during a release crossfades from
+Latch uses a short click-reduction fade. Zero `Gliss` now uses a 10 ms minimum transition to soften recaptures. `Dwell` controls layer retention, not the first capture's fade-in. Recapturing during a release crossfades from
 the fading sound rather than abruptly cutting it off.
 
 On MIDISTOMP v2.0.5, select Frost in the effect view and set
@@ -97,8 +96,7 @@ In Latch, `Dwell` controls how much of the accumulated frozen sound is retained
 when capturing another layer. The retained sound is recorded internally, not
 fed back from the routed output; its level is bounded and repeated captures can
 change its tone. `Gliss` crossfades between successive captures rather than
-performing pitch portamento. Frost stores its longer history at half precision and uses approximately 200 KB per instance. That existing memory budget limits the capture window to about 372 ms; a longer window would require a different buffer architecture or a larger per-effect allocation, neither of which is safe to assume on the pedal. The changed conversion and
-callback cost, sound, and controls need testing on the pedal. It is
+performing pitch portamento. Frost stores its longer history at half precision and uses approximately 200 KB per instance. That existing memory budget limits the capture window to about 372 ms; a longer window would require a different buffer architecture or a larger per-effect allocation, neither of which is safe to assume on the pedal. The changed conversion and callback cost, sound, and controls need testing on the pedal. It is
 not a pedal-specific emulation of the full Electro-Harmonix architecture.
 
 Frost itself does not sync its capture to MIDI clock. MIDISTOMP Perform moves
