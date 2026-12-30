@@ -301,7 +301,7 @@ int ZDL_GetLabel_0(unsigned int value, char *out)
 int ZDL_GetLabel_2(unsigned int value, char *out)
 {
     float rate = mc_rate_hz((float)(value > 100u ? 100u : value) * 0.01f);
-    unsigned int tenths = (unsigned int)(rate * 10.0f + 0.5f);
+    int tenths = (int)(rate * 10.0f + 0.5f);
     out[0] = (char)('0' + tenths / 10u);
     out[1] = '.';
     out[2] = (char)('0' + tenths % 10u);
