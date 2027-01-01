@@ -1,0 +1,23 @@
+{
+  "effect_name": "MicroCho",
+  "display_name": "MrCho",
+  "comment": "Micro Chorus-inspired stereo chorus with independent rates, stereo balance pan and wet/dry mix. MIDISTOMP supplies chorus tempo.",
+  "audio_func_name": "Fx_DLY_MicroCho",
+  "gid": 8,
+  "fxid": 780,
+  "fxid_version": "1.00",
+  "flags_byte": 1,
+  "materialize_init": true,
+  "params": [
+    {"name": "Rate", "type": "knob", "max": 100, "default": 30, "comment": "Left chorus rate; follows patch or MIDI tempo."},
+    {"name": "Mode", "type": "knob", "max": 3, "default": 3, "labels": ["True", "Dual", "Wide", "Split"], "comment": "Stereo linked, mono duplicated, mono wide, or stereo independent."},
+    {"name": "Rate2", "type": "knob", "max": 100, "default": 55, "comment": "Right chorus rate when R2Sync is Free in Wide or Split."},
+    {"name": "R2Sync", "type": "knob", "max": 3, "default": 0, "labels": ["Free", "1/2x", "1x", "2x"], "comment": "Right rate free or derived from Rate."},
+    {"name": "RPhase", "type": "knob", "max": 1, "default": 0, "labels": ["Norm", "Flip"], "comment": "Right output polarity."},
+    {"name": "PanRate", "type": "knob", "max": 100, "default": 0, "comment": "Independent pan speed: 0.04 to 2 Hz."},
+    {"name": "PanDep", "type": "knob", "max": 100, "default": 0, "comment": "Stereo balance pan depth; zero disables pan."},
+    {"name": "Mix", "type": "knob", "max": 100, "default": 50, "comment": "Dry to wet; 50 retains the model's original chorus balance."}
+  ],
+  "audio_nop": false,
+  "output_name": "MrCho"
+}

@@ -1,5 +1,11 @@
 <img width="512" alt="SideCmp (6)" src="https://github.com/user-attachments/assets/7a52d8d0-b7d2-4cea-a46e-45aa030f9d93" />
 
+# MrCho
+
+`dist/MrCho.ZDL` is a stereo Micro Chorus-inspired effect with independent
+rates, smooth stereo balance pan and wet/dry mix. See the [MrCho notes](src/custom/microcho/README.md)
+for controls and hardware verification limitations.
+
 # DivQuiet
 
 `dist/DivQuiet.ZDL` combines Div0-inspired split routing with adjustable

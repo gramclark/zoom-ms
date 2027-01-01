@@ -1,0 +1,24 @@
+name: MrCho host tests
+
+on:
+  push:
+    paths:
+      - "src/custom/microcho/**"
+      - "src/custom/common/zmt.h"
+      - "src/airwindows/common/zoom_params.h"
+      - "dist/MrCho.ZDL"
+      - ".github/workflows/microcho-host.yml"
+  pull_request:
+    paths:
+      - "src/custom/microcho/**"
+      - "src/custom/common/zmt.h"
+      - "src/airwindows/common/zoom_params.h"
+      - "dist/MrCho.ZDL"
+      - ".github/workflows/microcho-host.yml"
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 src/custom/microcho/validate_host.py
