@@ -3,7 +3,7 @@
 #include "zvis.h"
 #include "zoom_params.h"
 
-#define MAGIC 0x5049464Fu
+#define MAGIC 0x50494650u
 #define SR 44100.0f
 #define FXID 470u
 #define RING_LEN 32768u
@@ -14,6 +14,9 @@
 #define DOUBLE_TAP_SAMPLES 13230u
 /* Cover the firmware's up-to-16 ms delayed release flag. */
 #define RELEASE_GUARD_BLOCKS 128u
+/* About 46 ms of early reflections; must remain a power of two. */
+#define ER_LEN 2048u
+#define ER_MASK (ER_LEN - 1u)
 
 typedef struct {
     unsigned start, length, pos, overlap;
@@ -22,7 +25,7 @@ typedef struct {
 
 typedef struct {
     unsigned magic, frozen, live_ring, live_pos, live_count;
-    unsigned held_ring, old_ring, manual_switch, auto_armed, switch_on;
+    unsigned held_ring, old_ring, auto_armed, switch_on;
     unsigned auto_pending, auto_length, led_tick;
     unsigned physical_down, physical_mode, release_guard, tap_age;
     unsigned hide_knobs, transition_pending;
@@ -31,7 +34,10 @@ typedef struct {
     FrostCapture capture[3];
     float sustain_gain, ring_env, limit_gain;
     float gliss_morph, last_wet, transition_offset;
+    float verb;
+    unsigned er_pos, er_count;
     uint16_t ring[3][RING_LEN];
+    float er[ER_LEN];
 } FrostState;
 
 /* Half-precision storage doubles the history without increasing ring memory. */
@@ -228,6 +234,35 @@ static inline float read_capture(FrostState *st, unsigned index)
     return sample;
 }
 
+/* Feed-forward reflections of the retained layer: no feedback, so the tail is
+ * bounded and ends within ER_LEN samples. Left and right use different taps. */
+ZOOM_ALWAYS_INLINE(early_reflections)
+static inline void early_reflections(FrostState *st, float wet,
+                                     float *left, float *right)
+{
+    const float *d = st->er;
+    unsigned p = st->er_pos;
+    float amount = st->verb;
+    st->er[p] = wet;
+    st->er_pos = (p + 1u) & ER_MASK;
+    *left = wet;
+    *right = wet;
+    /* State memory is not zeroed; wait until the whole line has been written. */
+    if (st->er_count < ER_LEN) {
+        ++st->er_count;
+    } else if (amount > 0.0f) {
+        /* Tap gains sum below 0.7, so no held pitch can cancel out. */
+        *left = wet + amount * (0.24f * d[(p - 331u) & ER_MASK]
+                              - 0.19f * d[(p - 787u) & ER_MASK]
+                              + 0.15f * d[(p - 1259u) & ER_MASK]
+                              - 0.12f * d[(p - 1831u) & ER_MASK]);
+        *right = wet + amount * (0.23f * d[(p - 449u) & ER_MASK]
+                               + 0.18f * d[(p - 919u) & ER_MASK]
+                               - 0.15f * d[(p - 1433u) & ER_MASK]
+                               - 0.11f * d[(p - 1999u) & ER_MASK]);
+    }
+}
+
 ZOOM_ALWAYS_INLINE(latch_stomp)
 static inline void latch_stomp(FrostState *st, unsigned length, float speed,
                                unsigned ad_mode)
@@ -262,14 +297,6 @@ static inline int toggle_label(unsigned value, char *out)
     return (int)i;
 }
 
-ZOOM_ALWAYS_INLINE(frost_label)
-static inline int frost_label(unsigned value, char *out)
-{
-    const char *label = value ? "On" : "Off";
-    out[0] = label[0]; out[1] = label[1]; out[2] = 0;
-    return 2;
-}
-
 #pragma CODE_SECTION(Fx_DLY_Frost, ".audio")
 void Fx_DLY_Frost(uintptr_t *ctx)
 {
@@ -282,8 +309,8 @@ void Fx_DLY_Frost(uintptr_t *ctx)
     FrostState *st;
     unsigned int *info = _Fx_DLY_Frost_Info;
     float dry_level, effect_level, speed, gliss, sens, attack_coeff, release_coeff;
-    float gliss_coeff, peak, capture_fade;
-    unsigned i, manual, mode, ad_mode, capture_len, switch_on, physical, auto_hold;
+    float gliss_coeff, peak, capture_fade, verb_target;
+    unsigned i, mode, ad_mode, capture_len, switch_on, physical, auto_hold;
 
     *magic_dst = *magic_src;
     if (!desc) return;
@@ -301,7 +328,6 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         st->live_count = 0u;
         st->held_ring = NO_RING;
         st->old_ring = NO_RING;
-        st->manual_switch = 0u;
         st->auto_armed = 1u;
         st->auto_pending = 0u;
         st->auto_length = 0u;
@@ -320,6 +346,9 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         st->transition_pending = 0u;
         st->hide_knobs = info[3] == 128u && info[4] == 64u && zv_fw_ok();
         st->scan_ring = NO_RING;
+        st->verb = zoom_param_norm01(params[11], 0.0f);
+        st->er_pos = 0u;
+        st->er_count = 0u;
     }
     zv_hide_knob_boxes_if_supported(st->hide_knobs, (const uintptr_t *)info);
 
@@ -330,7 +359,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
     speed = zoom_param_norm01(params[8], 0.50f);
     gliss = zoom_param_norm01(params[9], 0.0f);
     ad_mode = zoom_param_norm01(params[10], 0.0f) >= 0.005f ? 1u : 0u;
-    manual = zoom_param_norm01(params[11], 0.0f) >= 0.005f ? 1u : 0u;
+    verb_target = zoom_param_norm01(params[11], 0.0f);
     sens = zoom_param_norm01(params[12], 0.0f);
     {
         float length_knob = zoom_param_norm01(params[13], 0.50f);
@@ -381,28 +410,18 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         }
     }
     if (st->physical_down && !physical) {
-        if (st->physical_mode == 1u && !manual) st->frozen = 0u;
+        if (st->physical_mode == 1u) st->frozen = 0u;
         st->physical_down = 0u;
         st->release_guard = RELEASE_GUARD_BLOCKS;
     }
-
-    if (manual != st->manual_switch) {
-        st->manual_switch = manual;
-        if (manual && mode != 2u) {
-            start_capture(st, capture_len, speed, mode, ad_mode);
-        } else if (!manual && mode == 1u &&
-                   !(st->physical_down && st->physical_mode == 1u)) {
-            st->frozen = 0u;
-        }
-    }
-    auto_hold = manual || (st->physical_down && st->physical_mode == 2u);
+    auto_hold = st->physical_down && st->physical_mode == 2u;
 
     refine_overlap(st);
     for (i = 0u; i < 8u; ++i) {
         float left = fx[i], right = fx[i + 8u];
         float mono = 0.5f * (left + right);
         float abs_mono = mono < 0.0f ? -mono : mono;
-        float wet, target, sample = 0.0f, from_sample, to_sample;
+        float wet, wet_left, wet_right, target, sample = 0.0f, from_sample, to_sample;
         unsigned record_ring = st->live_ring, record_pos = st->live_pos;
 
         st->ring_env += (abs_mono > st->ring_env ? 0.35f : 0.002f) *
@@ -472,8 +491,12 @@ void Fx_DLY_Frost(uintptr_t *ctx)
         if (sample < -1.0f) sample = -1.0f;
         st->ring[record_ring][HISTORY_LEN + record_pos] = encode_sample(sample);
 
-        fx[i] = left * dry_level + wet * effect_level;
-        fx[i + 8u] = right * dry_level + wet * effect_level;
+        st->verb += 0.002f * (verb_target - st->verb);
+        if (verb_target <= 0.0f && st->verb < 0.0001f) st->verb = 0.0f;
+        early_reflections(st, wet, &wet_left, &wet_right);
+
+        fx[i] = left * dry_level + wet_left * effect_level;
+        fx[i + 8u] = right * dry_level + wet_right * effect_level;
 
         peak = fx[i] < 0.0f ? -fx[i] : fx[i];
         {
@@ -500,9 +523,4 @@ int ZDL_GetLabel_2(unsigned int value, char *out)
 int ZDL_GetLabel_5(unsigned int value, char *out)
 {
     return toggle_label(value, out);
-}
-
-int ZDL_GetLabel_6(unsigned int value, char *out)
-{
-    return frost_label(value, out);
 }
