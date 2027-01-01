@@ -13,7 +13,7 @@ a validation of this revised build or of the pedal's overdriven behavior.
 |---|---|
 | 1 | **Rate**, **Mode**, **Rate2** |
 | 2 | **R2Sync**, **RPhase**, **PanRate** |
-| 3 | **PanDep**, **Mix** |
+| 3 | **PanDep**, **Mix**, **LoFi** |
 
 - **Rate / Rate2:** left and right chorus rates. The displayed Hz values span
   approximately 0.26-7.9 Hz at 120 BPM. Rate2 works independently in Wide or
@@ -33,6 +33,13 @@ a validation of this revised build or of the pedal's overdriven behavior.
   model's original 1.0 dry / 1.058 wet balance before the output correction.
   The output correction also affects the dry path. Mix and pan depth changes
   are smoothed.
+- **LoFi:** defaults to 0, which preserves the previous sound. Raising it
+  blends in a short stereo delay with slow wow and faster flutter, darkens the
+  sound, and adds signal-dependent gain droop and gentle saturation. It affects
+  the complete chorus mix before pan; stereo channels stay separate. Full
+  LoFi adds approximately 4.4 ms of delay, varying by about +/-1.2 ms.
+  Changes are smoothed. This is a creative effect, not a measured low-battery
+  model; the physical pedal's response to low voltage is unknown.
 
 Chorus rates scale with patch tempo relative to 120 BPM. MIDISTOMP v1.2 or
 later on MS-70CDR firmware 2.10 additionally supplies MIDI clock and transport;
@@ -41,7 +48,8 @@ is used. The pan runs independently of that transport.
 
 After summing dry and wet, each channel has the analysis's small output
 correction: a one-pole filter `y = 0.89*x + 0.11*y_previous`, followed by
-0.98 gain at 44.1 kHz. No saturation or additional bass boost is modeled.
+0.98 gain at 44.1 kHz. Optional LoFi processing follows this correction;
+there is no additional bass boost.
 
 The delay buffers are cleared over the first eight audio blocks on activation;
 audio passes through during this initialization.

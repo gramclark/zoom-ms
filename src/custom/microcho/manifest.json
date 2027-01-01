@@ -16,7 +16,8 @@
     {"name": "RPhase", "type": "knob", "max": 1, "default": 0, "labels": ["Norm", "Flip"], "comment": "Right output polarity."},
     {"name": "PanRate", "type": "knob", "max": 100, "default": 0, "comment": "Independent pan speed: 0.04 to 2 Hz."},
     {"name": "PanDep", "type": "knob", "max": 100, "default": 0, "comment": "Stereo balance pan depth; zero disables pan."},
-    {"name": "Mix", "type": "knob", "max": 100, "default": 50, "comment": "Dry to wet; 50 retains the model's original chorus balance."}
+    {"name": "Mix", "type": "knob", "max": 100, "default": 50, "comment": "Dry to wet; 50 retains the model's original chorus balance."},
+    {"name": "LoFi", "type": "knob", "max": 100, "default": 0, "comment": "Progressive sag, darker tone and tape-style wow and flutter; zero is unchanged."}
   ],
   "audio_nop": false,
   "output_name": "MrCho"

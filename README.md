@@ -3,7 +3,7 @@
 # MrCho
 
 `dist/MrCho.ZDL` is a stereo Micro Chorus-inspired effect with independent
-rates, smooth stereo balance pan and wet/dry mix. See the [MrCho notes](src/custom/microcho/README.md)
+rates, smooth stereo balance pan, wet/dry mix and optional LoFi. See the [MrCho notes](src/custom/microcho/README.md)
 for controls and hardware verification limitations.
 
 # DivQuiet

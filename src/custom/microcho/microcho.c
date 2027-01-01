@@ -3,9 +3,12 @@
 #include "zoom_params.h"
 #include "zmt.h"
 
-#define MC_MAGIC 0x4D434834u
-#define MC_LEN   2048u
+#define MC_MAGIC 0x4D434835u
+#define MC_LEN   1024u /* Largest table delay plus Hermite taps is under 321 samples. */
 #define MC_MASK  (MC_LEN - 1u)
+#define MC_CLEAR_LEN 2048u
+#define MC_LOFI_LEN 512u
+#define MC_LOFI_MASK (MC_LOFI_LEN - 1u)
 
 #define MC_DRY_GAIN 1.0f
 #define MC_WET_GAIN 1.058f
@@ -23,7 +26,9 @@ typedef struct {
     float phase;
     float bq1_z1, bq1_z2, bq2_z1, bq2_z2;
     float output_z;
+    float lofi_z;
     float buf[MC_LEN];
+    float lofi_buf[MC_LOFI_LEN];
 } McVoice;
 
 typedef struct {
@@ -33,6 +38,8 @@ typedef struct {
     float beat_epoch, last_beats, pan_depth, mix;
     float derived_rate, derived_knob;
     unsigned int pan_phase;
+    unsigned int wow_phase, flutter_phase;
+    float lofi, envelope;
 } McState;
 
 ZOOM_ALWAYS_INLINE(mc_fraction)
@@ -140,6 +147,15 @@ static inline float mc_pan_wave(float phase)
     return y + 0.225f * (y * abs_y - y);
 }
 
+ZOOM_ALWAYS_INLINE(mc_soft)
+static inline float mc_soft(float x)
+{
+    float bounded = x;
+    if (bounded > 1.25f) bounded = 1.25f;
+    if (bounded < -1.25f) bounded = -1.25f;
+    return bounded * (1.0f - 0.18f * bounded * bounded);
+}
+
 ZOOM_ALWAYS_INLINE(mc_voice)
 static inline float mc_voice(McVoice *v, unsigned int w, float in, float phase, float knob)
 {
@@ -183,7 +199,7 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     uintptr_t base, end;
     McState *s;
     float rate1, rate2, rate_knob1, rate_knob2, cycles1, cycles2, bpm, beats;
-    float pan_rate, pan_depth_target, mix_target;
+    float pan_rate, pan_depth_target, mix_target, lofi_target;
     int running, start;
     unsigned int mode, sync, phase_flip, i;
     int mode_i, sync_i;
@@ -208,6 +224,7 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
         s->l.bq2_z1 = s->r.bq2_z1 = 0.0f;
         s->l.bq2_z2 = s->r.bq2_z2 = 0.0f;
         s->l.output_z = s->r.output_z = 0.0f;
+        s->l.lofi_z = s->r.lofi_z = 0.0f;
         zt_init(&s->zt);
         s->beat_epoch = 0.0f;
         s->last_beats = 0.0f;
@@ -216,6 +233,9 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
         s->mix = zoom_param_norm01(params[12], 0.5f);
         s->derived_rate = -1.0f;
         s->derived_knob = 0.0f;
+        s->wow_phase = s->flutter_phase = 0x40000000u;
+        s->lofi = 0.0f;
+        s->envelope = 0.0f;
     }
 
     /* MIDISTOMP owns tempo, MIDI clock, tap tempo and Start/Stop behavior. */
@@ -258,17 +278,24 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
     pan_rate = 0.04f + 1.96f * pan_rate * pan_rate;
     pan_depth_target = zoom_param_norm01(params[11], 0.0f);
     mix_target = zoom_param_norm01(params[12], 0.5f);
+    lofi_target = zoom_param_norm01(params[13], 0.0f);
 
     cycles1 = rate1 * 0.5f;
     cycles2 = rate2 * 0.5f;
 
     /* Initialize the ring over several audio blocks, as in v3. */
-    if (s->clear < MC_LEN) {
+    if (s->clear < MC_CLEAR_LEN) {
         unsigned int k, stop = s->clear + 256u;
-        if (stop > MC_LEN) stop = MC_LEN;
+        if (stop > MC_CLEAR_LEN) stop = MC_CLEAR_LEN;
         for (k = s->clear; k < stop; ++k) {
-            s->l.buf[k] = 0.0f;
-            s->r.buf[k] = 0.0f;
+            if (k < MC_LEN) {
+                s->l.buf[k] = 0.0f;
+                s->r.buf[k] = 0.0f;
+            }
+            if (k < MC_LOFI_LEN) {
+                s->l.lofi_buf[k] = 0.0f;
+                s->r.lofi_buf[k] = 0.0f;
+            }
         }
         s->clear = stop;
         return;
@@ -284,6 +311,9 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
         unsigned int pan_inc = (unsigned int)(int)(pan_rate * 48695.7748f + 0.5f);
         float pan_depth = s->pan_depth;
         float mix = s->mix;
+        float lofi = s->lofi;
+        float envelope = s->envelope;
+        unsigned int wow_phase = s->wow_phase, flutter_phase = s->flutter_phase;
         unsigned int w = s->write;
 
         if (mode == MC_TRUE || mode == MC_DUAL) phase_r = phase_l;
@@ -323,6 +353,46 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
             out_l = 0.98f * s->l.output_z;
             out_r = 0.98f * s->r.output_z;
             if (mode == MC_DUAL) out_r = out_l;
+            s->l.lofi_buf[w & MC_LOFI_MASK] = out_l;
+            s->r.lofi_buf[w & MC_LOFI_MASK] = out_r;
+            lofi += 0.001f * (lofi_target - lofi);
+            if (lofi_target == 0.0f && lofi < 0.00001f) lofi = 0.0f;
+            if (lofi > 0.0f) {
+                float wow = mc_pan_wave((float)(int)wow_phase * 0.0000000004656612873f);
+                float flutter = mc_pan_wave((float)(int)flutter_phase * 0.0000000004656612873f);
+                float delay = 192.0f + lofi * (48.0f * wow + 5.0f * flutter);
+                int whole = (int)delay;
+                float frac = delay - (float)whole;
+                unsigned int rd = w - (unsigned int)whole;
+                float dl = s->l.lofi_buf[rd & MC_LOFI_MASK];
+                float dr = s->r.lofi_buf[rd & MC_LOFI_MASK];
+                float level, gain, coefficient;
+                dl += frac * (s->l.lofi_buf[(rd - 1u) & MC_LOFI_MASK] - dl);
+                dr += frac * (s->r.lofi_buf[(rd - 1u) & MC_LOFI_MASK] - dr);
+                out_l += lofi * (dl - out_l);
+                out_r += lofi * (dr - out_r);
+                level = out_l < 0.0f ? -out_l : out_l;
+                if ((out_r < 0.0f ? -out_r : out_r) > level)
+                    level = out_r < 0.0f ? -out_r : out_r;
+                if (level > 1.0f) level = 1.0f;
+                envelope += (level > envelope ? 0.002f : 0.00008f) * (level - envelope);
+                gain = 1.0f - 0.3f * lofi * envelope;
+                out_l *= gain;
+                out_r *= gain;
+                out_l += lofi * (mc_soft(out_l) - out_l);
+                out_r += lofi * (mc_soft(out_r) - out_r);
+                coefficient = 1.0f - 0.8f * lofi;
+                s->l.lofi_z += coefficient * (out_l - s->l.lofi_z);
+                s->r.lofi_z += coefficient * (out_r - s->r.lofi_z);
+                out_l = s->l.lofi_z;
+                out_r = s->r.lofi_z;
+            } else {
+                s->l.lofi_z = out_l;
+                s->r.lofi_z = out_r;
+                envelope = 0.0f;
+            }
+            wow_phase = (wow_phase + 16070u) & 0x7fffffffu;
+            flutter_phase = (flutter_phase + 253218u) & 0x7fffffffu;
             if (phase_flip) out_r = -out_r;
             pan = mc_pan_wave((float)(int)pan_phase * 0.0000000004656612873f);
             fx[i] = out_l * (1.0f - 0.5f * pan_depth * (1.0f + pan));
@@ -335,6 +405,10 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
         s->pan_phase = pan_phase;
         s->pan_depth = pan_depth;
         s->mix = mix;
+        s->lofi = lofi;
+        s->envelope = envelope;
+        s->wow_phase = wow_phase;
+        s->flutter_phase = flutter_phase;
 
         if (running) {
             float next_beat = unwrapped_beats + bpm * MC_BEAT_INV * (8.0f * MC_SR_INV);

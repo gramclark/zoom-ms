@@ -15,8 +15,9 @@ from zdl import Zdl
 manifest = json.loads((HERE / "manifest.json").read_text())
 params = manifest["params"]
 assert [p["name"] for p in params] == [
-    "Rate", "Mode", "Rate2", "R2Sync", "RPhase", "PanRate", "PanDep", "Mix"
+    "Rate", "Mode", "Rate2", "R2Sync", "RPhase", "PanRate", "PanDep", "Mix", "LoFi"
 ]
+assert params[-1]["max"] == 100 and params[-1]["default"] == 0
 package = ROOT / "dist" / "MrCho.ZDL"
 data = package.read_bytes()
 parsed = Zdl.load(package)
