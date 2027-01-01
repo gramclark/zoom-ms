@@ -362,7 +362,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
     verb_target = zoom_param_norm01(params[11], 0.0f);
     sens = zoom_param_norm01(params[12], 0.0f);
     {
-        float length_knob = zoom_param_norm01(params[13], 0.50f);
+        float length_knob = zoom_param_norm01(params[13], 1.0f);
         if (length_knob >= 1.0f)
             capture_len = RING_LEN;
         else if (length_knob <= 0.8f)

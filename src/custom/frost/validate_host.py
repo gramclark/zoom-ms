@@ -17,7 +17,7 @@ assert manifest["display_name"] == "Frost"
 assert manifest["materialize_init"] is True
 assert len(manifest["params"]) == 9
 assert [p["name"] for p in manifest["params"]] == [
-    "Dry", "Effect", "Mode", "Speed", "Gliss", "A/D", "Verb", "Sens", "Len"
+    "Dry", "Effect", "Mode", "Dwell", "Gliss", "A/D", "Verb", "Sens", "Len"
 ]
 assert manifest["params"][2]["labels"] == ["Latch", "Mmnt", "Auto"]
 assert manifest["params"][5]["labels"] == ["Dcy", "Atk"]
