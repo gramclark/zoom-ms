@@ -333,7 +333,7 @@ void Fx_DLY_Frost(uintptr_t *ctx)
     manual = zoom_param_norm01(params[11], 0.0f) >= 0.005f ? 1u : 0u;
     sens = zoom_param_norm01(params[12], 0.0f);
     {
-        float length_knob = zoom_param_norm01(params[13], 0.50f);
+        float length_knob = zoom_param_norm01(params[13], 1.0f);
         if (length_knob >= 1.0f)
             capture_len = RING_LEN;
         else if (length_knob <= 0.8f)
@@ -346,8 +346,8 @@ void Fx_DLY_Frost(uintptr_t *ctx)
     capture_fade = mode == 0u ? 0.010f : 0.010f + speed * 0.490f;
     attack_coeff = time_coeff(capture_fade);
     release_coeff = time_coeff(0.05f + speed * 1.45f);
-    gliss_coeff = gliss <= 0.001f ? time_coeff(0.005f) :
-                  time_coeff(0.02f + gliss * gliss * 2.0f);
+    /* Even zero Gliss gets a short, audible-safe recapture crossfade. */
+    gliss_coeff = time_coeff(0.010f + gliss * gliss * 2.0f);
 
     switch_on = params[0] >= 0.75f ? 1u :
                 params[0] <= 0.25f ? 0u : st->switch_on;
