@@ -22,6 +22,7 @@
 typedef struct {
     float phase;
     float bq1_z1, bq1_z2, bq2_z1, bq2_z2;
+    float output_z;
     float buf[MC_LEN];
 } McVoice;
 
@@ -206,6 +207,7 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
         s->l.bq1_z2 = s->r.bq1_z2 = 0.0f;
         s->l.bq2_z1 = s->r.bq2_z1 = 0.0f;
         s->l.bq2_z2 = s->r.bq2_z2 = 0.0f;
+        s->l.output_z = s->r.output_z = 0.0f;
         zt_init(&s->zt);
         s->beat_epoch = 0.0f;
         s->last_beats = 0.0f;
@@ -316,6 +318,10 @@ void Fx_DLY_MicroCho(uintptr_t *ctx)
             wet_gain = mix < 0.5f ? MC_WET_GAIN * (2.0f * mix) : MC_WET_GAIN;
             out_l = dry_gain * in_l + wet_gain * wet_l;
             out_r = dry_gain * in_r + wet_gain * wet_r;
+            s->l.output_z = 0.89f * out_l + 0.11f * s->l.output_z;
+            s->r.output_z = 0.89f * out_r + 0.11f * s->r.output_z;
+            out_l = 0.98f * s->l.output_z;
+            out_r = 0.98f * s->r.output_z;
             if (mode == MC_DUAL) out_r = out_l;
             if (phase_flip) out_r = -out_r;
             pan = mc_pan_wave((float)(int)pan_phase * 0.0000000004656612873f);

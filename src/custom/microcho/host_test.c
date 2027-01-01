@@ -124,12 +124,31 @@ int main(void)
     assert(fabsf(b.audio[0] - a.audio[0] - c.audio[0]) < 1e-5f);
     assert(fabsf(b.audio[8] - a.audio[8] - c.audio[8]) < 1e-5f);
 
-    /* Stereo dry passes through unchanged, with the pan disabled. */
+    /* Dry stereo follows the measured output filter independently per side. */
+    init(&a, MC_SPLIT, 0);
+    a.params[12] = 0.0f;
+    a.state.mix = 0.0f;
+    block(&a, 1.0f, 0.0f);
+    assert(fabsf(a.audio[0] - 0.89f * 0.98f) < 1e-6f);
+    assert(a.audio[8] == 0.0f);
+    block(&a, 0.0f, 0.0f);
+    assert(fabsf(a.audio[0] - 0.98f * (1.0f - powf(0.11f, 8.0f)) * 0.11f) < 1e-6f);
+
     init(&a, MC_SPLIT, 0);
     a.params[12] = 0.0f;
     for (i = 0; i < 5000; ++i) block(&a, 0.17f, -0.29f);
-    assert(fabsf(a.audio[0] - 0.17f) < 1e-5f);
-    assert(fabsf(a.audio[8] + 0.29f) < 1e-5f);
+    assert(fabsf(a.audio[0] - 0.98f * 0.17f) < 1e-5f);
+    assert(fabsf(a.audio[8] + 0.98f * 0.29f) < 1e-5f);
+
+    /* Stock patch tempo scales the free-running chorus, even without MIDI. */
+    zt_tempo_host = 120;
+    init(&a, MC_SPLIT, 0);
+    block(&a, 0.0f, 0.0f);
+    zt_tempo_host = 150;
+    init(&b, MC_SPLIT, 0);
+    block(&b, 0.0f, 0.0f);
+    assert(fabsf(b.state.l.phase / a.state.l.phase - 1.25f) < 1e-5f);
+    zt_tempo_host = 0;
 
     /* Full-depth pan reaches both sides and takes approximately 25 seconds. */
     init(&a, MC_SPLIT, 0);
@@ -138,9 +157,9 @@ int main(void)
     for (i = 0; i < 5000; ++i) block(&a, 1.0f, 1.0f);
     a.state.pan_phase = 0x40000000u;
     for (i = 0; i < 34453; ++i) block(&a, 1.0f, 1.0f);
-    assert(a.audio[0] < 0.01f && a.audio[8] > 0.99f);
+    assert(a.audio[0] < 0.01f && a.audio[8] > 0.97f);
     for (i = 0; i < 68906; ++i) block(&a, 1.0f, 1.0f);
-    assert(a.audio[0] > 0.99f && a.audio[8] < 0.01f);
+    assert(a.audio[0] > 0.97f && a.audio[8] < 0.01f);
     for (i = 0; i < 34453; ++i) block(&a, 1.0f, 1.0f);
     assert(fabsf((float)(int)a.state.pan_phase * 0.0000000004656612873f - 0.5f) < 0.002f);
     puts("MrCho host tests passed");

@@ -1,0 +1,65 @@
+MrCho pedal measurement recording guide
+
+The file MrCho-test-signal.wav is a 44.1 kHz, 16-bit mono signal:
+0-2 seconds: silence; 2-4 seconds: timing clicks; 4-9 seconds: short
+frequency sweeps; 9-14 seconds: repeating musical tones; 14-69 seconds:
+a steady 440 Hz tone with short fades; 69-71 seconds: silence.
+
+Use your audio interface to play the file at a low, guitar-like level.
+Use a reamp box if available; otherwise start very quiet and avoid clipping
+the pedal or the interface. Record at 44.1 or 48 kHz, 24-bit WAV if possible.
+Do not use automatic gain, compression, noise reduction, or normalization.
+Keep playback and recording levels and cable routing unchanged across takes.
+Do not let the playback device, pedal input, pedal output, or recording input
+clip; check the interface meters and listen before every take.
+
+1. Make a dry reference: record the same complete signal through a direct
+   cable or pedal bypass, at the same levels. Record a few seconds of silence
+   before and after each take. If your interface has a spare input, record the
+   dry signal on that input at the same time as the pedal output, using a
+   splitter or reamp setup; label its channel clearly.
+2. Connect the real MXR Micro Chorus. Record the full file through it with
+   Rate at minimum, about 9 o'clock, noon, 3 o'clock, and maximum. Name each
+   WAV for the setting. Do not change any other controls between takes.
+   The Micro Chorus is mono: record its output on one channel; a simultaneous
+   dry reference on another channel is helpful if your interface permits it.
+3. Connect the gig-fx Chopper for pan. Feed the same signal as described by
+   its manual and record BOTH left and right outputs simultaneously to a
+   stereo WAV. Record full takes at the slowest, a moderate and a fast pan
+   speed, with pan depth/intensity at maximum if the pedal has that control.
+   Also capture one moderate-speed take at half depth, if available.
+   Note all switch positions, knob positions, mono/stereo input configuration,
+   any tempo sync, and whether both output channels remain independent.
+4. Send the original WAV files without lossy conversion, together with the
+   pedal model/version, control positions, interface and sample rate. Include
+   a phone photo of each control setting if convenient. Never turn up to the
+   point of distortion or clipping unless that sound is intentional.
+
+The 55-second tone captures at least two 25-second pan cycles; slower Chopper
+settings may require looping the file and recording for several cycles. Keep
+loop transitions in the recording rather than editing the audio.
+
+Additional level and overdrive comparisons
+
+The separate MrCho-level-steps.wav is a 440 Hz sine at -30, -24, -18, -12,
+and -6 dBFS peak, each held for 5 seconds with short fades. It has two seconds
+of silence at each end. These are digital file levels, not calibrated pedal
+input voltages. At a fixed, safe playback/reamp gain, record the entire file
+through the real Micro Chorus and separately through MrCho, plus the same dry
+reference. Use the same input level and routing for both pedals. Note which
+step exceeds the level of your hardest overdriven guitar strum at the pedal
+input; if none does, describe the level or capture another safely calibrated
+take. Never raise levels until anything clips. Record knob settings and actual
+interface/reamp gain; the equipment may distort before its meters show clips.
+
+For a musical comparison, record one dry guitar performance containing gentle
+playing and your hardest overdriven strums. Reamp that EXACT same take through
+the Micro Chorus and through MrCho separately; alternatively, use the same
+recorded loop as the source for both. Feed both the same overdrive sound and
+match the level entering each pedal. Capture the untreated loop and both
+outputs without changing gain, and send all three files. For the Zoom, note
+Mode, Rate, Mix, pan settings, patch tempo and MIDI-clock status. Set patch
+tempo to 120 BPM with no MIDI clock for the initial comparison; use a single
+channel and PanDep 0. Match the knob positions as closely as possible and
+photograph them. Do not normalize the files or record one new performance per
+pedal: either would make the comparison less useful.
