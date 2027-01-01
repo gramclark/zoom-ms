@@ -17,11 +17,10 @@ assert manifest["display_name"] == "Frost"
 assert manifest["materialize_init"] is True
 assert len(manifest["params"]) == 9
 assert [p["name"] for p in manifest["params"]] == [
-    "Dry", "Effect", "Mode", "Speed", "Gliss", "A/D", "Frz", "Sens", "Len"
+    "Dry", "Effect", "Mode", "Dwell", "Gliss", "A/D", "Verb", "Sens", "Len"
 ]
 assert manifest["params"][2]["labels"] == ["Latch", "Mmnt", "Auto"]
 assert manifest["params"][5]["labels"] == ["Dcy", "Atk"]
-assert manifest["params"][6]["labels"] == ["Off", "On"]
 selection_art = (HERE / "selection_art.bin").read_bytes()
 assert len(selection_art) == 1024 and any(selection_art)
 
@@ -100,7 +99,7 @@ checks = [
     "Knob overlay hiding changes only known graphics dimensions",
     "Unsupported firmware or graphics leave knob records untouched",
 ]
-assert lib.frost_state_bytes() == 196796
+assert lib.frost_state_bytes() == 204996
 for half in range(0x10000):
     if half & 0x7c00 == 0x7c00:
         continue
@@ -130,6 +129,10 @@ class Instance:
         for index, value in ((1, C.addressof(self.params)), (3, C.addressof(self.desc)),
                              (11, C.addressof(self.dstptr)), (12, C.addressof(self.src))):
             self.ctx[index] = value
+
+    def press(self):
+        """One footswitch on/off edge, applied at the next callback."""
+        self.params[0] = 0.0 if self.params[0] else 1.0
 
     def run(self, samples):
         x = (C.c_float * len(samples))(*samples)
@@ -258,7 +261,7 @@ for gliss_value in (0.01, 0.5, 1.0):
     first_gliss.params[8] = 0.0
     first_gliss.params[9] = gliss_value
     first_gliss.run(stereo_samples(tone(440, 16384)))
-    first_gliss.params[11] = 0.01
+    first_gliss.press()
     output = first_gliss.run(stereo(0.0, count=32768))[::2]
     assert rms(output[-8192:]) > 0.12, \
         f"Gliss {gliss_value} must not filter out the first captured tone"
@@ -271,7 +274,7 @@ onset.params[13] = 1.0
 history = tone(220, 16384)
 history[100] = 0.9
 onset.run(stereo_samples(history))
-onset.params[11] = 0.01
+onset.press()
 output = onset.run(stereo(0.0, count=65536))[::2]
 assert max(abs(x) for x in output[16384:]) < 0.4, \
     "An old pick transient must not repeat throughout the sustained loop"
@@ -296,11 +299,7 @@ auto_control = Instance()
 auto_control.params[5] = 0.0
 auto_control.params[7] = 0.02
 auto_control.params[8] = 1.0
-auto_control.params[11] = 0.01
 auto_control.params[12] = 1.0
-auto_control.run(stereo_samples(tone(220, 16384, 0.08)))
-assert not lib.frost_is_frozen(auto_control.ctx), "Frz On must hold Auto, not capture"
-auto_control.params[11] = 0.0
 auto_control.run(stereo(0.0, count=8192))
 auto_control.run(stereo_samples(tone(220, 16384, 0.08)))
 first_auto_ring = lib.frost_held_ring(auto_control.ctx)
@@ -310,7 +309,7 @@ auto_control.run(stereo_samples(tone(440, 16384, 0.08)))
 assert lib.frost_held_ring(auto_control.ctx) != first_auto_ring, \
     "Auto must recapture a second quiet note after silence"
 assert rms(auto_control.run(stereo(0.0, count=8192))) > 0.025
-checks.append("Frz hold suppresses Auto and release allows two quiet notes to capture")
+checks.append("Auto captures two quiet notes separated by silence")
 
 auto_noise = Instance()
 auto_noise.params[7] = 0.02
@@ -340,7 +339,7 @@ assert registers[:] == [0, 0], "Frost must not drive another effect's LED"
 services[22] = C.addressof(led.params)
 led.run(stereo(0.25, count=8))
 assert registers[:] == [1, 0], "An idle Frost should leave its LED dark"
-led.params[11] = 0.01
+led.press()
 led.run(stereo(0.25))
 assert registers[1] == 1, "An audible capture should light Frost's LED"
 registers[0] = registers[1] = 0
@@ -396,7 +395,7 @@ latch.params[8] = 0.0
 latch.params[13] = 0.25
 history = [0.35 * math.sin(2 * math.pi * 220 * i / 44100) for i in range(16384)]
 latch.run([v for sample in history for v in (sample, sample)])
-latch.params[11] = 0.01
+latch.press()
 latched = latch.run(stereo(0.0, count=49152))[::2]
 assert lib.frost_is_frozen(latch.ctx) == 1
 assert rms(latched[20000:24000]) > 0.15
@@ -405,18 +404,13 @@ assert max(latched[44000:48000]) - min(latched[44000:48000]) > 0.4
 length = lib.frost_capture_len(latch.ctx)
 period = length - lib.frost_capture_overlap(latch.ctx)
 assert max(abs(latched[i] - latched[i + period]) for i in range(30000, 33000)) < 1e-5
-checks.append("Frz=1 captures an audible, stable sustain for over one second")
-
-latch.params[11] = 0.0
-latch.run(stereo(0.10, count=8))
-assert lib.frost_is_frozen(latch.ctx) == 1
-checks.append("Latch holds after Frz returns to 0")
+checks.append("A Latch press captures an audible, stable sustain for over one second")
 
 for knob, expected in ((0.0, 512), (0.5, 4352), (0.8, 6656), (1.0, 16384)):
     boundary = Instance()
     boundary.params[13] = knob
     boundary.run(stereo(0.25, count=32768))
-    boundary.params[11] = 0.01
+    boundary.press()
     boundary.run(stereo(0.25, count=8))
     assert lib.frost_capture_len(boundary.ctx) == expected
 checks.append("Capture length reaches both knob endpoints")
@@ -444,11 +438,11 @@ long_moment = Instance()
 long_moment.params[5], long_moment.params[7] = 0.0, 0.01
 long_moment.params[8], long_moment.params[13] = 0.0, 1.0
 long_moment.run(stereo_samples(tone(220, 32768, 0.2)))
-long_moment.params[11] = 0.01
+long_moment.press()
 held = long_moment.run(stereo(0.0, count=32768))[::2]
 assert lib.frost_capture_len(long_moment.ctx) == 16384
 assert rms(held[-8192:]) > 0.10
-long_moment.params[11] = 0.0
+long_moment.press()
 released = long_moment.run(stereo(0.0, count=32768))[::2]
 assert rms(released[-4096:]) < rms(held[-4096:]) * 0.01
 checks.append("Maximum-length Moment sustains and releases")
@@ -480,7 +474,7 @@ for frequencies, onset in (((220,), 9000), ((110, 138.59, 164.81), 9000)):
         for i in range(16384)
     ]
     smooth.run(stereo_samples(history))
-    smooth.params[11] = 0.01
+    smooth.press()
     retained = smooth.run(stereo(0.0, count=32768))[::2][8192:]
     windows = [rms(retained[i:i + 256]) for i in range(0, len(retained) - 255, 256)]
     assert rms(retained) > (0.05 if len(frequencies) == 1 else 0.03), \
@@ -495,7 +489,7 @@ for frequency in (82.41, 146.83):
     smooth.params[8] = 0.0
     smooth.params[13] = 0.83158
     smooth.run(stereo_samples(tone(frequency, 16384, 0.1)))
-    smooth.params[11] = 0.01
+    smooth.press()
     retained = smooth.run(stereo(0.0, count=32768))[::2][8192:]
     windows = [rms(retained[i:i + 512]) for i in range(0, len(retained) - 511, 512)]
     assert min(windows) > 0.055, "Phase-matched overlap must not fade out a steady low note"
@@ -538,7 +532,7 @@ def sustain_diagnostic(frequencies):
         history.append(amplitude * sum(math.sin(2 * math.pi * f * i / 44100)
                                        for f in frequencies) / len(frequencies))
     effect.run(stereo_samples(history))
-    effect.params[11] = 0.01
+    effect.press()
     output = effect.run(stereo(0.0, count=131072))[::2][16384:]
     windows = [rms(output[i:i + 256]) for i in range(0, len(output) - 256, 256)]
     assert statistics.median(windows) > 0.01, "Retained note or chord must remain audible"
@@ -556,11 +550,10 @@ gliss_tones.params[5] = 0.0
 gliss_tones.params[8] = 0.0
 gliss_tones.params[9] = 0.5
 gliss_tones.run(stereo_samples(tone(229.6875, 16384)))
-gliss_tones.params[11] = 0.01
+gliss_tones.press()
 gliss_tones.run(stereo_samples(tone(229.6875, 16384, start=16384)))
-gliss_tones.params[11] = 0.0
 gliss_tones.run(stereo_samples(tone(459.375, 16384)))
-gliss_tones.params[11] = 0.01
+gliss_tones.press()
 transition = gliss_tones.run(stereo(0.0, count=131072))[::2]
 assert rms(transition[:4096]) > 0.1 and rms(transition[-8192:]) > 0.1
 assert correlation(transition[:8192], 229.6875) > correlation(transition[:8192], 459.375)
@@ -571,18 +564,6 @@ assert rms(recaptured) > 0.3
 assert correlation(recaptured, 440) > 4 * correlation(recaptured, 220), \
     "A later Auto onset must replace the earlier capture"
 checks.append("Auto recaptures a later note after silence")
-
-auto_hold = Instance()
-auto_hold.params[5] = 0.0
-auto_hold.params[7] = 0.02
-auto_hold.params[8] = 0.4
-auto_hold.params[12] = 0.5
-auto_hold.run(stereo(0.5, count=16384))
-auto_hold.params[11] = 0.01
-held_output = auto_hold.run(stereo(0.5, count=65536))[::2]
-assert rms(held_output[-8192:]) > rms(held_output[:8192]) * 0.9, \
-    "Auto hold must stop the current capture from decaying"
-checks.append("Auto Frz hold sustains the current capture")
 
 pending = Instance()
 pending.params[7] = 0.02
@@ -601,13 +582,13 @@ moment.params[5] = 0.0
 moment.params[6] = 0.5
 moment.params[7] = 0.01
 moment.run(stereo(0.25))
-moment.params[11] = 0.01
+moment.press()
 moment.run(stereo(0.25))
 assert lib.frost_is_frozen(moment.ctx) == 1
-moment.params[11] = 0.0
+moment.press()
 moment.run(stereo(0.10))
 assert lib.frost_is_frozen(moment.ctx) == 0
-checks.append("Mode=1 releases when Frz returns to 0")
+checks.append("Moment fallback toggles capture and release")
 
 def moment_fades(speed):
     effect = Instance()
@@ -615,10 +596,10 @@ def moment_fades(speed):
     effect.params[7] = 0.01
     effect.params[8] = speed
     effect.run(stereo(0.5, count=16384))
-    effect.params[11] = 0.01
+    effect.press()
     fade_in = effect.run(stereo(0.5, count=8192))[::2]
     effect.run(stereo(0.5, count=65536))
-    effect.params[11] = 0.0
+    effect.press()
     fade_out = effect.run(stereo(0.5, count=8192))[::2]
     return rms(fade_in[-2048:]), rms(fade_out[-2048:])
 
@@ -642,15 +623,12 @@ for mode in (0.0, 0.01):
     restart = Instance()
     restart.params[5], restart.params[7], restart.params[8] = 0.0, mode, 0.0
     restart.run(stereo(0.5, count=16384))
-    restart.params[11] = 0.01
+    restart.press()
     restart.run(stereo(0.5, count=8192))
-    restart.params[11] = 0.0
-    if mode == 0.0:
-        restart.params[0] = 0.0
-        restart.run(stereo(0.5, count=8))
-        restart.params[0] = 1.0  # double tap releases Latch
+    restart.press()  # within the double-tap window, so Latch releases too
     release = restart.run(stereo(0.5, count=8))[::2]
-    restart.params[11] = 0.01
+    assert not lib.frost_is_frozen(restart.ctx)
+    restart.press()
     resumed = restart.run(stereo(0.5, count=1024))[::2]
     assert abs(resumed[0] - release[-1]) < 0.01, \
         "Recapturing during release must not cut off the audible tail"
@@ -659,16 +637,16 @@ checks.append("Fast Latch and Moment recaptures do not abruptly reset release ta
 restart = Instance()
 restart.params[5], restart.params[7], restart.params[8] = 0.0, 0.01, 0.0
 restart.run(stereo(0.5, count=16384))
-restart.params[11] = 0.01
+restart.press()
 restart.run(stereo(0.5, count=8192))
 restart.run(stereo(-0.5, count=8192))
-restart.params[11] = 0.0
+restart.press()
 restart.run(stereo(-0.5, count=8))
-restart.params[11] = 0.01
+restart.press()
 restart.run(stereo(-0.5, count=8))
-restart.params[11] = 0.0
+restart.press()
 before = restart.run(stereo(-0.5, count=8))[::2]
-restart.params[11] = 0.01
+restart.press()
 after = restart.run(stereo(-0.5, count=4096))[::2]
 assert abs(after[0] - before[-1]) < 0.01, \
     "A rapid recapture during an unfinished crossfade must not jump"
@@ -684,17 +662,11 @@ auto.run(stereo(0.25))
 auto.params[12] = 0.50
 auto.run(stereo(0.50, count=16384))
 assert lib.frost_is_frozen(auto.ctx) == 1
-auto.params[11] = 0.01
 held_ring = lib.frost_held_ring(auto.ctx)
-auto.run(stereo(0.0))
-auto.run(stereo(0.5))
-assert lib.frost_is_frozen(auto.ctx) == 1
-assert lib.frost_held_ring(auto.ctx) == held_ring
-auto.params[11] = 0.0
 auto.run(stereo(0.0))
 auto.run(stereo(0.5, count=16384))
 assert lib.frost_held_ring(auto.ctx) != held_ring
-checks.append("Mode=2 captures at threshold and Frz=1 suspends automatic recapture")
+checks.append("Mode=2 captures at threshold and recaptures after silence")
 
 auto_stomp = Instance()
 auto_stomp.run(stereo(0.5))
@@ -799,23 +771,6 @@ physical_moment.params[0] = 0.0  # an on/off flip observed after the down flag c
 physical_moment.run(stereo(0.25, count=8))
 assert not lib.frost_is_frozen(physical_moment.ctx), "Release flip must not recapture"
 checks.append("MIDISTOMP effect-view Moment follows short and long physical holds")
-
-combined_hold = Instance()
-combined_hold.params[7] = 0.01
-services[22] = C.addressof(combined_hold.params)
-combined_hold.run(stereo(0.25, count=16384))
-combined_hold.params[11] = 0.01
-combined_hold.run(stereo(0.25, count=8))
-transport[6] = 1
-combined_hold.params[0] = 0.0
-combined_hold.run(stereo(0.25, count=8))
-transport[6] = 0
-combined_hold.run(stereo(0.25, count=8))
-assert lib.frost_is_frozen(combined_hold.ctx), "Frz must keep Moment frozen after foot release"
-combined_hold.params[11] = 0.0
-combined_hold.run(stereo(0.25, count=8))
-assert not lib.frost_is_frozen(combined_hold.ctx)
-checks.append("Moment stays frozen while either manual hold is active")
 
 focus_hold = Instance()
 focus_hold.params[7] = 0.01
@@ -943,14 +898,11 @@ assert not lib.frost_is_frozen(stock_latch.ctx)
 checks.append("Without MIDISTOMP, Latch uses spaced on/off edges to recapture and a double-tap to release")
 
 short_history = Instance()
-short_history.params[11] = 0.01
 short_history.run(stereo(0.25, count=8))
 assert not lib.frost_is_frozen(short_history.ctx)
-short_history.params[11] = 0.0
+short_history.press()
 short_history.run(stereo(0.25, count=8))
-short_history.params[11] = 0.01
-short_history.run(stereo(0.25, count=8))
-assert lib.frost_capture_len(short_history.ctx) == 16
+assert lib.frost_capture_len(short_history.ctx) == 8
 checks.append("Early capture uses only initialized history and never reads an empty ring")
 
 gliss = Instance()
@@ -959,11 +911,10 @@ gliss.params[6] = 0.5
 gliss.params[7] = 0.0
 gliss.params[9] = 0.02
 gliss.run(stereo(0.25))
-gliss.params[11] = 0.01
+gliss.press()
 gliss.run(stereo(0.25))
-gliss.params[11] = 0.0
 gliss.run(stereo(-0.25))
-gliss.params[11] = 0.01
+gliss.press()
 gliss_out = gliss.run(stereo(0.25))
 assert lib.frost_is_frozen(gliss.ctx) == 1
 assert max(abs(v) for v in gliss_out[-4096:]) > 0.04
@@ -975,11 +926,10 @@ glide.params[5] = 0.0
 glide.params[8] = 0.0
 glide.params[9] = 0.5
 glide.run(stereo(0.2, count=16384))
-glide.params[11] = 0.01
+glide.press()
 glide.run(stereo(0.2, count=16384))
-glide.params[11] = 0.0
 glide.run(stereo(-0.2, count=16384))
-glide.params[11] = 0.01
+glide.press()
 early_glide = glide.run(stereo(-0.2, count=8192))[::2]
 late_glide = glide.run(stereo(-0.2, count=65536))[::2]
 assert early_glide[2000] > 0 and late_glide[-1] < 0, \
@@ -996,11 +946,10 @@ layer.params[5] = 0.0
 layer.params[6] = 0.5
 layer.params[8] = 1.0
 layer.run(stereo(0.25))
-layer.params[11] = 0.01
+layer.press()
 layer.run(stereo(0.25))
-layer.params[11] = 0.0
 layer.run(stereo(-0.25))
-layer.params[11] = 0.01
+layer.press()
 layer_out = layer.run(stereo(-0.25))
 assert abs(layer_out[-2]) < 0.01
 checks.append("Maximum Latch Speed adds the previous capture to the new one")
@@ -1009,12 +958,11 @@ layer_half = Instance()
 layer_half.params[5] = 0.0
 layer_half.params[8] = 0.0
 layer_half.run(stereo(0.2))
-layer_half.params[11] = 0.01
+layer_half.press()
 layer_half.run(stereo(0.2))
-layer_half.params[11] = 0.0
 layer_half.run(stereo(0.1, count=16384))
 layer_half.params[8] = 0.5
-layer_half.params[11] = 0.01
+layer_half.press()
 layer_half.run(stereo(0.1))
 layer_half.params[8] = 0.0
 half_output = layer_half.run(stereo(0.1, count=16384))
@@ -1027,11 +975,10 @@ layer_gliss.params[5] = 0.0
 layer_gliss.params[8] = 0.5
 layer_gliss.params[9] = 0.5
 layer_gliss.run(stereo(0.2))
-layer_gliss.params[11] = 0.01
+layer_gliss.press()
 layer_gliss.run(stereo(0.2))
-layer_gliss.params[11] = 0.0
 layer_gliss.run(stereo(0.1, count=16384))
-layer_gliss.params[11] = 0.01
+layer_gliss.press()
 gliss_layered = layer_gliss.run(stereo(0.1, count=65536))
 assert abs(gliss_layered[-2] - 0.2) < 0.02
 layer_gliss.params[9] = 0.0
@@ -1046,9 +993,8 @@ for speed, minimum in ((0.0, False), (1.0, True)):
     stack.params[8] = speed
     stack.params[13] = 1.0
     for frequency in stack_frequencies:
-        stack.params[11] = 0.0
         stack.run(stereo_samples(tone(frequency, 16384, 0.12)))
-        stack.params[11] = 0.01
+        stack.press()
         stack.run(stereo_samples(tone(frequency, 16384, 0.12, 16384)))
     stacked = stack.run(stereo(0.0, count=32768))[::2][-16384:]
     first = correlation(stacked, stack_frequencies[0])
@@ -1075,7 +1021,6 @@ checks.append("Auto sensitivity changes whether a quiet note triggers capture")
 levels = Instance()
 levels.params[5] = 0.25
 levels.params[6] = 0.25
-levels.params[11] = 0.0
 level_out = levels.run(stereo(0.40))
 assert abs(level_out[0] - 0.40 * 0.50) < 1e-5
 assert abs(level_out[1] - 0.40 * 0.50) < 1e-5
@@ -1083,11 +1028,86 @@ checks.append("Dry and Effect level knobs scale independently")
 
 levels.params[8] = 0.0
 levels.run(stereo(0.2))
-levels.params[11] = 0.01
+levels.press()
 levels.run(stereo(0.2, count=16384))
 mixed = levels.run(stereo(0.0, left=0.1, right=-0.1, count=8192))
 assert abs(mixed[-2] - 0.15) < 0.01 and abs(mixed[-1] - 0.05) < 0.01
 checks.append("Dry stereo and retained mono levels remain independent while frozen")
+
+def verb_instance(verb, mode=0.0):
+    effect = Instance()
+    effect.params[5], effect.params[7], effect.params[8] = 0.0, mode, 0.0
+    effect.params[11] = verb
+    return effect
+
+def retained(verb):
+    effect = verb_instance(verb)
+    effect.run(stereo_samples(tone(220, 16384, 0.2)))
+    effect.press()
+    return effect.run(stereo(0.0, count=16384))
+
+plain, wet_verb = retained(0.0), retained(1.0)
+assert plain[::2] == plain[1::2], "Verb 0 must leave the retained sound mono"
+assert rms([a - b for a, b in zip(wet_verb[::2], plain[::2])]) > 0.01
+assert rms([a - b for a, b in zip(wet_verb[::2], wet_verb[1::2])]) > 0.01
+checks.append("Verb adds stereo reflections to the retained sound; zero leaves it mono")
+
+def held_level(verb, frequency):
+    effect = verb_instance(verb)
+    effect.run(stereo_samples(tone(frequency, 16384, 0.2)))
+    effect.press()
+    output = effect.run(stereo(0.0, count=65536))[-65536:]
+    return rms(output[::2]), rms(output[1::2])
+
+for frequency in (82.41, 110, 146.83, 220, 329.63, 440, 880):
+    for wet_level, plain_level in zip(held_level(1.0, frequency), held_level(0.0, frequency)):
+        assert 0.3 < wet_level / plain_level < 1.75, f"Verb must not cancel a held {frequency} Hz"
+checks.append("Maximum Verb never cancels or more than moderately boosts a held note")
+
+unfrozen = verb_instance(1.0)
+unfrozen.params[5] = 0.5
+dry_signal = stereo_samples(tone(330, 16384))
+assert unfrozen.run(dry_signal) == list((C.c_float * len(dry_signal))(*dry_signal))
+checks.append("Verb never processes the dry signal")
+
+# A Moment release fades the source; only the bounded reflections may outlast it.
+def released(verb):
+    effect = verb_instance(verb, 0.01)
+    effect.run(stereo_samples(tone(220, 16384, 0.2)))
+    effect.press()
+    effect.run(stereo(0.0, count=16384))
+    effect.press()
+    tail = effect.run(stereo(0.0, count=65536))
+    assert max(abs(b - a) for a, b in zip(tail[::2], tail[2::2])) < 0.05
+    return tail
+
+plain_tail, verb_tail = released(0.0), released(1.0)
+plain_end = max(i for i, x in enumerate(plain_tail[::2]) if x)
+for channel in (verb_tail[::2], verb_tail[1::2]):
+    verb_end = max(i for i, x in enumerate(channel) if x)
+    assert plain_end < verb_end < plain_end + 2048
+checks.append("Release rings out through the reflections and ends within the delay line")
+
+smooth_verb = verb_instance(1.0, 0.01)
+smooth_verb.run(stereo(0.5, count=16384))
+smooth_verb.press()
+smooth_verb.run(stereo(-0.5, count=16384))
+smooth_verb.press()
+before = smooth_verb.run(stereo(-0.5, count=8))
+smooth_verb.press()
+after = before[-2:] + smooth_verb.run(stereo(-0.5, count=8192))
+for channel in (after[::2], after[1::2]):
+    assert max(abs(b - a) for a, b in zip(channel, channel[1:])) < 0.02
+checks.append("Recapture during release stays continuous with Verb at maximum")
+
+knob = verb_instance(0.0)
+knob.run(stereo(0.4, count=16384))
+knob.press()
+before = knob.run(stereo(0.0, count=32768))
+knob.params[11] = 1.0
+turned = before[-2:] + knob.run(stereo(0.0, count=8192))
+assert max(abs(b - a) for a, b in zip(turned[::2], turned[2::2])) < 0.002
+checks.append("Turning Verb while holding is smoothed")
 
 print(json.dumps({
     "state_bytes": lib.frost_state_bytes(),

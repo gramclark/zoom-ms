@@ -30,20 +30,27 @@ hardware limitations.
 
 The repository includes a Frost implementation of the Pico Freeze workflow. It continuously
 captures a bounded mono snapshot and provides Latch, Moment, and Auto operating
-modes. Separate `Dry` and `Effect` levels, `Speed`, `Gliss`, attack/decay
-selection, manual freeze, sensitivity, and capture length controls map the
-Frost workflow onto the Zoom nine-knob layout.
+modes. Separate `Dry` and `Effect` levels, `Dwell`, `Gliss`, attack/decay
+selection, retained-sound early reflections, sensitivity, and capture length
+controls map the Frost workflow onto the Zoom nine-knob layout.
 
 Current control mapping:
 
 - **Page 1:** `Dry`, `Effect`, `Mode`
-- **Page 2:** `Speed`, `Gliss`, `A/D`
-- **Page 3:** `Frz`, `Sens`, `Len`
+- **Page 2:** `Dwell`, `Gliss`, `A/D`
+- **Page 3:** `Verb`, `Sens`, `Len`
+
+`Verb` adds a small stereo early-reflection reverb (7–45 ms taps) to the
+retained sound only; the dry signal is never processed. 0, the default, leaves
+the sound as before; higher values add more reflections on top of it. It has no
+long tail: after a release the reflections follow the `Dwell` fade by about
+45 ms. On a steady held note the reflections are heard mainly as tone colour
+and stereo width, and their level varies with pitch.
 
 In Latch, a footswitch press captures the recent sound; another press after
 0.3 seconds captures again. A double-tap within 0.3 seconds releases the freeze
 with a fade. This is a software release, not the Deep Freeze's hardware bypass.
-Latch uses a short click-reduction fade; `Speed` controls its layer retention,
+Latch uses a short click-reduction fade; `Dwell` controls its layer retention,
 not the first capture's fade-in. Recapturing during a release crossfades from
 the fading sound rather than abruptly cutting it off.
 
@@ -60,25 +67,22 @@ tested on a pedal. The MIDISTOMP setting affects other effects too.
 
 On stock firmware, older MIDISTOMP versions, or in Perform mode, physical
 release is not safely attributable to Frost. Mmnt and Auto use on/off toggles as
-a fallback, and the `Frz` knob provides the corresponding manual control.
+a fallback.
 On stock firmware a long footswitch hold opens the tuner or tap-tempo screen.
 MIDI on/off messages and the stock LED reflect the on/off toggle, not
 necessarily the freeze state. Closely spaced taps may be indistinguishable
 when the firmware has not yet reported a release.
 
-`Mode` selects `Latch`, `Mmnt`, or `Auto`. In Latch and Mmnt the `Frz` knob
-captures on its transition to On: in Latch, returning it to Off leaves the
-capture held; in Mmnt, returning it to Off releases the capture. In Auto,
-set `Sens` above zero to capture at the signal threshold; setting `Frz` to On
-suspends automatic recapture and holds the current decay level. New instances
-default `Sens` to 80; saved patches retain their previous setting. `A/D` selects
-decay or attack in Auto; maximum `Speed` sustains indefinitely in decay mode.
-For automatic capture, leave `Frz` Off: On suspends detection even when
-`Sens` is high. The sensitivity curve also responds to quieter signals than
-earlier Frost builds; higher settings may capture background noise, so lower
-`Sens` if needed.
+`Mode` selects `Latch`, `Mmnt`, or `Auto`; capture is controlled by the
+footswitch (there is no separate freeze knob). In Auto, set `Sens` above zero
+to capture at the signal threshold. New instances default `Sens` to 80; saved
+patches retain their previous setting. `A/D` selects decay or attack in Auto;
+maximum `Dwell` sustains indefinitely in decay mode. The sensitivity curve also
+responds to quieter signals than earlier Frost builds; higher settings may
+capture background noise, so lower `Sens` if needed.
 
-`Len` selects a recent 12–372 ms sustain segment at 44.1 kHz. Settings 0–80
+`Len` selects a recent 12–372 ms sustain segment at 44.1 kHz. New patches
+default to 100, the maximum. Settings 0–80
 keep their previous capture lengths; above 80 the range grows more quickly
 and 100 doubles the former maximum. Longer windows can contain earlier notes,
 slides or attacks: reduce `Len` to exclude sounds outside the shorter window.
@@ -99,18 +103,20 @@ press again once history exists.
 Auto's wait favors later sustain over an immediate but potentially transient
 or silent capture. Shortening `Len` reduces the wait but changes the sound.
 
-In Latch, `Speed` controls how much of the accumulated frozen sound is retained
+In Latch, `Dwell` controls how much of the accumulated frozen sound is retained
 when capturing another layer. The retained sound is recorded internally, not
 fed back from the routed output; its level is bounded and repeated captures can
 change its tone. `Gliss` crossfades between successive captures rather than
 performing pitch portamento. Frost stores its longer history at half precision,
-and still uses approximately 200 KB per instance. The changed conversion and
-callback cost, sound, and controls need testing on the pedal. It is
+and uses approximately 205 KB per instance (the `Verb` delay line adds 8 KB).
+Whether the pedal has that much memory to spare, the conversion and reflection
+callback cost, sound, and controls need testing on the pedal; if Frost passes
+only the dry signal, it may not have been given enough memory. It is
 not a pedal-specific emulation of the full Electro-Harmonix architecture.
 
 Frost itself does not sync its capture to MIDI clock. MIDISTOMP Perform moves
 can separately schedule a target for a beat, bar or cycle; use `Next: NOW` for
-an unscheduled gesture. With default `Len`, `Speed` and `Gliss`, constant input
+an unscheduled gesture. With `Len` at 50, default `Dwell` and `Gliss`, constant input
 and full history, the host simulation reaches 50% wet in about 6.9 ms after a
 Latch trigger versus 177 ms in Moment; Auto decay reaches it about 197 ms after
 the signal crosses its threshold. These exclude switch, MIDI, firmware and
